@@ -4,125 +4,34 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="color-scheme" content="light dark" />
-  <meta name="theme-color" content="#C0BEB6" media="(prefers-color-scheme: light)" />
-  <meta name="theme-color" content="#2F3331" media="(prefers-color-scheme: dark)" />
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%232f3331'/%3E%3Crect x='4' y='4' width='24' height='24' rx='3' fill='%23e3ddcd'/%3E%3Cpath fill='%238b8880' d='M4 20h12v4H4zm8-8h4v8h-4zm4 0h8v4h-8z'/%3E%3Cpath fill='%23f6e84a' d='M20 20h4v4h-4z'/%3E%3C/svg%3E" />
+  <meta name="theme-color" content="#E7E6E7" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#333138" media="(prefers-color-scheme: dark)" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23333138'/%3E%3Crect x='4' y='4' width='24' height='24' rx='3' fill='%23F7F7F7'/%3E%3Cpath fill='%2366646A' d='M4 20h12v4H4zm8-8h4v8h-4zm4 0h8v4h-8z'/%3E%3Cpath fill='%23F9D939' d='M20 20h4v4h-4z'/%3E%3C/svg%3E" />
   <title>arcazooly</title>
+  <link rel="stylesheet" href="/theme.css" />
+  <script src="/ui-tabs.js" defer></script>
   <style>
     /* ── arcazooly shared style ─────────────────────────────────────────────
-       Palette and boxes follow chessooly (and morezagolchin.github.io).
-       Keep this block the same in every page; page styles go after it. */
+       Colours, fonts, spacing and the ui-* boxes, tabs, buttons and labels come
+       from morezagolchin.github.io's /theme.css (linked above); anything here
+       overrides it. This block is what every arcazooly page adds on top: keep it
+       the same in every page; page styles go after it. */
 
     :root {
-      color-scheme: light dark;
-
-      --bg: #c0beb6;
-      --surface: #e3ddcd;
-      --border: rgb(139 136 128 / 0.45); /* #8b8880 */
-      /* Border around the top bar, panels and boards. */
-      --section-border: 5px solid var(--border);
-      --text: #2f3331;
-      /* #2f3331 and #8b8880 mixed: #8b8880 alone is too faint for text on #e3ddcd. */
-      --muted: #5d5e59;
-      /* Links and focus rings. */
-      --link: #2f3331;
-      /* Fills only (title tab, primary buttons): too light for text on light backgrounds. */
-      --accent: #f6e84a;
-      --on-accent: #2f3331;
-      /* Plain buttons and hovered items. */
-      --control: rgb(139 136 128 / 0.22);
-      --control-hover: rgb(139 136 128 / 0.38);
-      --pattern: rgb(139 136 128 / 0.3);
-
-      /* Spacing between the boxes and the window edges. */
-      --gap: clamp(1.25rem, 2vw, 1.75rem);
-      /* Padding inside the boxes. */
-      --pad: clamp(1rem, 2vw, 1.25rem);
-      --radius: 8px;
-      /* Corners of things inset in a box, like the tabs in the top bar. */
-      --inset: 0.3rem;
-      --inner-radius: calc(var(--radius) - var(--inset));
       --shell: 960px;
     }
 
-    @media (prefers-color-scheme: dark) {
-      :root {
-        --bg: #2f3331;
-        --surface: #383c39; /* #2f3331 lifted slightly toward #8b8880 */
-        --border: rgb(139 136 128 / 0.3);
-        --text: #e3ddcd;
-        --muted: #c0beb6;
-        --link: #f6e84a;
-        --control: rgb(139 136 128 / 0.2);
-        --control-hover: rgb(139 136 128 / 0.34);
-        --pattern: rgb(139 136 128 / 0.14);
-      }
-    }
-
-    *,
-    *::before,
-    *::after {
-      box-sizing: border-box;
-    }
-
-    html {
-      -webkit-text-size-adjust: 100%;
-      text-size-adjust: 100%;
-    }
-
-    body {
-      min-height: 100vh;
-      min-height: 100dvh;
-      margin: 0;
-      background: var(--bg);
-      color: var(--text);
-      font: 1rem/1.5 system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-    }
-
-    a {
-      color: var(--link);
-      text-decoration-thickness: 1px;
-      text-underline-offset: 0.2em;
-    }
-
-    a:hover {
-      text-decoration-thickness: 2px;
-    }
-
-    :focus-visible {
-      outline: 2px solid var(--link);
-      outline-offset: 3px;
-      border-radius: 2px;
-    }
-
-    /* Background pattern: fixed to the viewport, so the page scrolls over it.
-       Filled by the shared script at the end of the page. */
+    /* Background of arcade shapes (a .ui-pattern-bg), filled by the shared script. */
     .pattern-bg {
-      position: fixed;
-      inset: 0;
-      z-index: 0;
-      overflow: hidden;
-      padding: 0.25rem 0.5rem;
-      color: var(--pattern);
       font: 1.125rem/1.6 'Segoe UI Symbol', 'Apple Symbols', 'Noto Sans Symbols 2', 'DejaVu Sans', sans-serif;
       letter-spacing: 0.45em;
       /* Rows break between any two shapes (break-all alone doesn't, for these symbols). */
-      word-break: break-all;
       line-break: anywhere;
-      user-select: none;
-      pointer-events: none;
     }
 
     /* Wider than the window, so every row runs past the right edge and is cut off there. */
     .pattern-bg > div {
       width: calc(100% + 3em);
-    }
-
-    /* A box: the top bar, panels and game boards. */
-    .box {
-      background: var(--surface);
-      border: var(--section-border);
-      border-radius: var(--radius);
     }
 
     .topbar,
@@ -133,48 +42,27 @@
       margin: 0 auto;
     }
 
-    /* Laid out like a tab bar, with the page name as the selected tab. */
+    /* A tab track with the page name as the selected tab (and on game pages,
+       a "back" tab before it), then a line about the page. */
     .topbar {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: 0.25rem 0.9rem;
+      gap: 0.25rem 0.3rem;
       margin-top: var(--gap);
       margin-bottom: calc(var(--gap) / 2);
       padding: var(--inset);
     }
 
     .topbar h1 {
-      margin: 0;
-      padding: 0.45rem 0.9rem;
-      background: var(--accent);
-      border-radius: var(--inner-radius);
-      color: var(--on-accent);
       font-size: 1.05rem;
       font-weight: 700;
-      line-height: 1.4;
+      cursor: default;
     }
 
-    /* The "back" link on game pages: an unselected tab before the title. */
-    .topbar .back {
-      align-self: stretch;
-      display: flex;
-      align-items: center;
-      margin-right: -0.5rem;
-      padding: 0 0.9rem;
-      background: var(--control);
-      border-radius: var(--inner-radius);
-      color: var(--text);
-      font-size: 0.95rem;
-      font-weight: 600;
-      text-decoration: none;
-    }
-
-    .topbar .back:hover {
-      background: var(--control-hover);
-    }
-
+    /* Padded rather than spaced, so it keeps off the edge when it wraps below. */
     .topbar .meta {
+      padding: 0 0.6rem;
       color: var(--muted);
       font-size: 0.95rem;
       font-weight: 600;
@@ -188,59 +76,10 @@
       padding: var(--pad);
     }
 
-    .label {
-      margin: 0;
-      color: var(--muted);
-      font-size: 0.8rem;
-      font-weight: 600;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-    }
-
     .hint {
       margin: 0;
       color: var(--muted);
       font-size: 0.9rem;
-    }
-
-    button {
-      margin: 0;
-      padding: 0.45rem 0.85rem;
-      background: var(--control);
-      border: 0;
-      border-radius: var(--inner-radius);
-      color: var(--text);
-      font: inherit;
-      font-size: 0.95rem;
-      font-weight: 600;
-      line-height: 1.4;
-      cursor: pointer;
-    }
-
-    button:hover {
-      background: var(--control-hover);
-    }
-
-    button:focus-visible {
-      outline-offset: 1px;
-    }
-
-    button.primary {
-      background: var(--accent);
-      color: var(--on-accent);
-    }
-
-    button.primary:hover {
-      background: color-mix(in srgb, var(--accent) 88%, var(--text));
-    }
-
-    button:disabled {
-      opacity: 0.55;
-      cursor: not-allowed;
-    }
-
-    button:disabled:hover {
-      background: var(--control);
     }
 
     kbd {
@@ -346,16 +185,18 @@
   </style>
 </head>
 <body>
-  <div class="pattern-bg" aria-hidden="true"></div>
+  <div class="ui-pattern-bg pattern-bg" aria-hidden="true"></div>
 
-  <header class="topbar box">
-    <h1>arcazooly</h1>
+  <header class="topbar ui-box">
+    <nav class="ui-tabs" aria-label="arcazooly">
+      <h1 class="ui-tab" aria-current="page">arcazooly</h1>
+    </nav>
     <span class="meta">Small games for the browser</span>
   </header>
 
   <main class="shell">
-    <section class="home panel box">
-      <h2 class="label">Games</h2>
+    <section class="home panel ui-box">
+      <h2 class="ui-label">Games</h2>
       <p class="hint">Each game runs right here in your browser. Your best scores are kept on this device.</p>
 
       <!-- One <li> per game. data-best is the game's id: the same one its page saves its best score under. -->
