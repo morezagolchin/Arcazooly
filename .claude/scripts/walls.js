@@ -35,10 +35,10 @@ const worst = { jump: { v: 0 }, float: { v: 0 }, floatNear: { v: 0 }, yStep: { v
 const note = (key, v, at) => { if (v > worst[key].v) worst[key] = { v: +v.toFixed(3), ...at }; };
 let runs = 0;
 
-for (const s0 of spots) for (const off of offsets) for (const heading of headings) for (const kmh of [60, 140]) {
+for (const model of C.CARS) for (const s0 of spots) for (const off of offsets) for (const heading of headings) for (const kmh of [60, 140]) {
   const i = T.trackIndex(track, s0);
   const h = track.hs[i];
-  const car = C.newCar(track.xs[i] + Math.cos(h) * off, track.zs[i] + Math.sin(h) * off, h + (heading * Math.PI) / 180);
+  const car = C.newCar(track.xs[i] + Math.cos(h) * off, track.zs[i] + Math.sin(h) * off, h + (heading * Math.PI) / 180, model.spec);
   car.u = kmh / 3.6;
   let near = T.trackNearest(track, car.x, car.z, i);
   // Starts inside stone, off the grass, or alongside the deck can't happen in play.
@@ -55,7 +55,7 @@ for (const s0 of spots) for (const off of offsets) for (const heading of heading
     C.collideWalls(car, track, near);
     if (near.offEdge > 12 || near.s - progress > 50) break; // the game puts the car back here
     progress = Math.max(progress, near.s);
-    const at = { s0, off, heading, kmh, step: n };
+    const at = { car: model.id, s0, off, heading, kmh, step: n };
     // Rocks and trees push the car on purpose, so their steps don't count as jumps.
     if (car.hitKind !== 'solid') note('jump', Math.hypot(car.x - x, car.z - z) - speed * dt, at);
     const ny = T.carHeight(track, near, car.x, car.z);

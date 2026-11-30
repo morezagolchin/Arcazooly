@@ -4,11 +4,18 @@
 // It only listens to the game and never changes it.
 
 const backroadAudio = (() => {
-  const SFX_GAIN = 0.9;
+  const SFX_GAIN = 0.7;
   const MUSIC_GAIN = 0.32;
   const GEARS = [0, 30, 55, 85, 115, 175]; // km/h where each of the five fake gears starts.
   const LOG_SIZE = 300;
   const LATE_MS = 250; // An effect that couldn't start within this long is dropped.
+  // Each car's engine: pitch scales the note, ratio sets the second oscillator against the first,
+  // cutoff scales the low-pass and level the loudness.
+  const VOICES = {
+    hatch: { waves: ['sawtooth', 'square'], pitch: 1, ratio: 1, cutoff: 1, level: 1 },
+    sport: { waves: ['sawtooth', 'sawtooth'], pitch: 1.3, ratio: 1.5, cutoff: 1.6, level: 0.95 }, // Higher and brighter.
+    jeep: { waves: ['sawtooth', 'square'], pitch: 0.75, ratio: 0.5, cutoff: 0.7, level: 1.25 }, // A deep rumble.
+  };
 
   // The tune: 8 bars of 4/4 at 96 BPM (20 s) in G major, written for this game.
   const BEAT = 0.625;
@@ -30,6 +37,7 @@ const backroadAudio = (() => {
   let failed = false;
   let resuming = null; // The latest ctx.resume(), settled once the browser lets sound through.
   let gameState = 'ready';
+  let voice = VOICES.hatch;
   let away = false;
   const prefs = { music: true, sounds: true };
   const log = [];
@@ -70,14 +78,14 @@ const backroadAudio = (() => {
     const samples = noise.getChannelData(0);
     for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
 
-    // Engine: a sawtooth and a square an octave below, softened by a low-pass.
+    // Engine: a sawtooth and a square, softened by a low-pass.
     const engineGain = gainNode(0, sfx);
     const engineFilter = filterNode('lowpass', 900, 1, engineGain);
     const saw = ctx.createOscillator();
-    saw.type = 'sawtooth';
+    saw.type = voice.waves[0];
     saw.frequency.value = 52;
     const square = ctx.createOscillator();
-    square.type = 'square';
+    square.type = voice.waves[1];
     square.frequency.value = 26;
     saw.connect(engineFilter);
     square.connect(engineFilter);
@@ -188,10 +196,11 @@ const backroadAudio = (() => {
     while (g < GEARS.length - 2 && kmh >= GEARS[g + 1]) g++;
     const frac = clamp01((kmh - GEARS[g]) / (GEARS[g + 1] - GEARS[g]));
     const f = countdown ? 52 : 60 + 95 * frac + 8 * g;
-    glide(nodes.saw.frequency, f);
-    glide(nodes.square.frequency, f / 2);
-    glide(nodes.engineFilter.frequency, 600 + 6 * f);
-    glide(nodes.engineGain.gain, !running ? 0 : gas ? 0.11 : 0.055);
+    const note = (f / 2) * voice.pitch;
+    glide(nodes.saw.frequency, note);
+    glide(nodes.square.frequency, note * voice.ratio);
+    glide(nodes.engineFilter.frequency, (600 + 6 * f) * voice.cutoff);
+    glide(nodes.engineGain.gain, !running ? 0 : (gas ? 0.11 : 0.055) * voice.level);
 
     const speed = kmh / 3.6;
     let squeal = 0;
@@ -312,6 +321,14 @@ const backroadAudio = (() => {
     apply();
   }
 
+  // Picks the engine voice of a car (by its id).
+  function setCar(id) {
+    voice = VOICES[id] || VOICES.hatch;
+    if (!nodes) return;
+    nodes.saw.type = voice.waves[0];
+    nodes.square.type = voice.waves[1];
+  }
+
   function setPrefs({ music, sounds }) {
     const musicChanged = prefs.music !== !!music;
     prefs.music = !!music;
@@ -331,5 +348,5 @@ const backroadAudio = (() => {
     log.length = 0;
   }
 
-  return { unlock, setGameState, setAway, setPrefs, play, engine, engineOff, startMusic, info, clearLog };
+  return { unlock, setGameState, setAway, setCar, setPrefs, play, engine, engineOff, startMusic, info, clearLog };
 })();

@@ -116,8 +116,9 @@ const PALETTE = {
   cp2: hex('#e8bd1c'),
   chevron: hex('#f9d939'),
   arrow: hex('#5b5960'),
-  car: hex('#e0603a'),
-  car2: hex('#c44e29'),
+  green: [hex('#2fae5a'), hex('#22874a')], // Each car's paint: lit faces and sides.
+  red: [hex('#dd3b32'), hex('#b32a25')],
+  yellow: [hex('#ffd21f'), hex('#f0bb10')],
   window: hex('#2f3138'),
   wheel: hex('#26252a'),
   headlight: hex('#fff1c2'),
@@ -301,51 +302,124 @@ function gateMesh(halfWidth, kind) {
   return data;
 }
 
-// The car, nose towards -z, 3.8 m long and 1.7 m wide. Returns the body, lights and a wheel.
-function carMeshes() {
+// Each car's shape, nose towards -z, about 3.8 m long. `wheel` is the wheels' radius, width and
+// half track; lights are [half spacing, height]; the shadow is the half width.
+const CAR_LOOKS = {
+  hatch: { paint: 'green', wheel: [0.32, 0.25, 0.78], head: [0.45, 0.5], tail: [0.62, 0.575], shadow: 0.95 },
+  sport: { paint: 'red', wheel: [0.32, 0.3, 0.8], head: [0.55, 0.44], tail: [0.55, 0.62], shadow: 0.98 },
+  jeep: { paint: 'yellow', wheel: [0.43, 0.32, 0.85], head: [0.5, 0.79], tail: [0.68, 0.8], shadow: 1.03 },
+};
+
+// A solid between two cross-sections along the car: each end is [z, halfWidth, bottom, top].
+function addHull(data, front, back, side, top, end = side) {
+  const ring = ([z, w, y0, y1]) => [[-w, y0, z], [w, y0, z], [w, y1, z], [-w, y1, z]];
+  const [a, b, c, d] = ring(front);
+  const [e, f, g, h] = ring(back);
+  const centre = [0, (front[2] + front[3] + back[2] + back[3]) / 4, (front[0] + back[0]) / 2];
+  addQuad(data, a, b, c, d, end, centre);
+  addQuad(data, e, f, g, h, end, centre);
+  addQuad(data, a, e, h, d, side, centre);
+  addQuad(data, b, f, g, c, side, centre);
+  addQuad(data, d, c, g, h, top, centre);
+  addQuad(data, a, b, f, e, side, centre);
+}
+
+// A cabin: dark glass all round and a painted roof. Each end is [z at the sill, z at the roof].
+function addCabin(data, [front0, front1], [back0, back1], sill, roof, w0, w1, color) {
+  const centre = [0, (sill + roof) / 2, (front0 + back0) / 2];
+  const [C0, C1, C2, C3] = [[-w0, sill, front0], [w0, sill, front0], [w0, sill, back0], [-w0, sill, back0]];
+  const [R0, R1, R2, R3] = [[-w1, roof, front1], [w1, roof, front1], [w1, roof, back1], [-w1, roof, back1]];
+  addQuad(data, C0, C1, R1, R0, PALETTE.window, centre);
+  addQuad(data, C3, C2, R2, R3, PALETTE.window, centre);
+  addQuad(data, C0, C3, R3, R0, PALETTE.window, centre);
+  addQuad(data, C1, C2, R2, R1, PALETTE.window, centre);
+  addQuad(data, R0, R1, R2, R3, color, centre);
+}
+
+const CAR_BODIES = {
+  // A small hatchback.
+  hatch(body, [light, dark]) {
+    const w = 0.85;
+    const centre = [0, 0.7, 0];
+    const V = (x, y, z) => [x, y, z];
+    const [B0, B1, B2, B3] = [V(-w, 0.3, -1.9), V(w, 0.3, -1.9), V(w, 0.3, 1.9), V(-w, 0.3, 1.9)];
+    const [F0, F1] = [V(-w, 0.62, -1.9), V(w, 0.62, -1.9)];
+    const [T0, T1, T2, T3] = [V(-w, 0.85, -1.4), V(w, 0.85, -1.4), V(w, 0.85, 1.9), V(-w, 0.85, 1.9)];
+    const side = (a, b, c, d, e, color) => { // A five-corner side, as a fan.
+      addSolidTri(body, a, b, c, color, centre);
+      addSolidTri(body, a, c, d, color, centre);
+      addSolidTri(body, a, d, e, color, centre);
+    };
+    side(B0, F0, T0, T3, B3, dark);
+    side(B1, F1, T1, T2, B2, dark);
+    addQuad(body, B0, B1, F1, F0, dark, centre);
+    addQuad(body, F0, F1, T1, T0, light, centre);
+    addQuad(body, T0, T1, T2, T3, light, centre);
+    addQuad(body, B3, B2, T2, T3, dark, centre);
+    addCabin(body, [-0.4, 0], [1.6, 1.5], 0.85, 1.4, 0.8, 0.68, light);
+  },
+  // A low sports coupé: a long wedge of a nose, a small cabin set back, and a rear wing.
+  sport(body, [light, dark]) {
+    addHull(body, [-1.95, 0.76, 0.28, 0.52], [-0.5, 0.88, 0.25, 0.76], dark, light);
+    addHull(body, [-0.5, 0.88, 0.25, 0.76], [1.85, 0.88, 0.28, 0.8], dark, light);
+    addCabin(body, [-0.35, 0.35], [1.45, 0.95], 0.77, 1.16, 0.74, 0.6, light);
+    for (const x of [-0.62, 0.62]) addBox(body, x - 0.05, 0.78, 1.6, x + 0.05, 1.04, 1.74, PALETTE.wheel);
+    addBox(body, -0.92, 1.02, 1.55, 0.92, 1.1, 1.88, dark);
+    addBox(body, -0.84, 0.52, 1.84, 0.84, 0.72, 1.86, PALETTE.wheel); // A dark panel for the tail lights.
+    addBox(body, -0.12, 0.775, -1.0, 0.12, 0.79, -0.55, PALETTE.wheel); // A bonnet vent.
+  },
+  // A boxy off-roader: high floor, upright cabin, roof rack, black arches and a spare on the back.
+  jeep(body, [light, dark]) {
+    addHull(body, [-1.8, 0.7, 0.55, 1.02], [-0.65, 0.76, 0.5, 1.1], dark, light);
+    addHull(body, [-0.65, 0.85, 0.5, 1.1], [1.7, 0.85, 0.5, 1.1], dark, light);
+    addCabin(body, [-0.65, -0.45], [1.68, 1.66], 1.1, 1.72, 0.82, 0.76, light);
+    for (const z of [0.55, 1.6]) addBox(body, -0.83, 1.1, z - 0.06, 0.83, 1.7, z + 0.06, dark); // Pillars.
+    for (const x of [-0.62, 0.62]) addBox(body, x - 0.04, 1.72, -0.35, x + 0.04, 1.82, 1.55, PALETTE.wheel);
+    for (const z of [-0.2, 0.6, 1.4]) addBox(body, -0.66, 1.8, z - 0.04, 0.66, 1.86, z + 0.04, PALETTE.wheel);
+    for (const sx of [-1, 1]) {
+      for (const z of [-1.2, 1.2]) addBox(body, sx * 0.7, 0.9, z - 0.55, sx * 1.04, 1.0, z + 0.55, PALETTE.wheel);
+    }
+    addBox(body, -0.9, 0.45, -1.92, 0.9, 0.65, -1.72, PALETTE.wheel); // Bumpers.
+    addBox(body, -0.9, 0.45, 1.68, 0.9, 0.65, 1.86, PALETTE.wheel);
+    for (let i = 0; i < 8; i++) { // The spare wheel.
+      const ring = (k, z, r) => [Math.cos((k / 8) * Math.PI * 2) * r, 1.05 + Math.sin((k / 8) * Math.PI * 2) * r, z];
+      addQuad(body, ring(i, 1.7, 0.4), ring(i + 1, 1.7, 0.4), ring(i + 1, 1.94, 0.4), ring(i, 1.94, 0.4), PALETTE.wheel, [0, 1.05, 1.82]);
+      addSolidTri(body, [0, 1.05, 1.94], ring(i, 1.94, 0.4), ring(i + 1, 1.94, 0.4), PALETTE.wheel, [0, 1.05, 1.82]);
+      addSolidTri(body, [0, 1.05, 1.95], ring(i, 1.95, 0.16), ring(i + 1, 1.95, 0.16), PALETTE.stone, [0, 1.05, 1.82]);
+    }
+  },
+};
+
+// One car's meshes: the body, lights, a wheel and the shadow.
+function carMeshes(id) {
+  const look = CAR_LOOKS[id];
   const body = [], head = [], tailOff = [], tailOn = [], wheel = [], shadow = [];
-  const w = 0.85;
-  const centre = [0, 0.7, 0];
-  const V = (x, y, z) => [x, y, z];
-  const [B0, B1, B2, B3] = [V(-w, 0.3, -1.9), V(w, 0.3, -1.9), V(w, 0.3, 1.9), V(-w, 0.3, 1.9)];
-  const [F0, F1] = [V(-w, 0.62, -1.9), V(w, 0.62, -1.9)];
-  const [T0, T1, T2, T3] = [V(-w, 0.85, -1.4), V(w, 0.85, -1.4), V(w, 0.85, 1.9), V(-w, 0.85, 1.9)];
-  const side = (a, b, c, d, e, color) => { // A five-corner side, as a fan.
-    addSolidTri(body, a, b, c, color, centre);
-    addSolidTri(body, a, c, d, color, centre);
-    addSolidTri(body, a, d, e, color, centre);
-  };
-  side(B0, F0, T0, T3, B3, PALETTE.car2);
-  side(B1, F1, T1, T2, B2, PALETTE.car2);
-  addQuad(body, B0, B1, F1, F0, PALETTE.car2, centre);
-  addQuad(body, F0, F1, T1, T0, PALETTE.car, centre);
-  addQuad(body, T0, T1, T2, T3, PALETTE.car, centre);
-  addQuad(body, B3, B2, T2, T3, PALETTE.car2, centre);
-  // Hatchback cabin: dark glass all round and a body-coloured roof.
-  const cc = [0, 1.1, 0.6];
-  const [C0, C1, C2, C3] = [V(-0.8, 0.85, -0.4), V(0.8, 0.85, -0.4), V(0.8, 0.85, 1.6), V(-0.8, 0.85, 1.6)];
-  const [R0, R1, R2, R3] = [V(-0.68, 1.4, 0.0), V(0.68, 1.4, 0.0), V(0.68, 1.4, 1.5), V(-0.68, 1.4, 1.5)];
-  addQuad(body, C0, C1, R1, R0, PALETTE.window, cc);
-  addQuad(body, C3, C2, R2, R3, PALETTE.window, cc);
-  addQuad(body, C0, C3, R3, R0, PALETTE.window, cc);
-  addQuad(body, C1, C2, R2, R1, PALETTE.window, cc);
-  addQuad(body, R0, R1, R2, R3, PALETTE.car, cc);
-  // Lights.
+  CAR_BODIES[id](body, PALETTE[look.paint]);
+  // Lights. The sports car's nose and the off-roader's tail aren't at the hatch's 1.9 m.
+  const nose = id === 'sport' ? -1.95 : id === 'jeep' ? -1.8 : -1.9;
+  const tail = id === 'sport' ? 1.85 : id === 'jeep' ? 1.7 : 1.9;
   for (const sx of [-1, 1]) {
-    addBox(head, sx * 0.45 - 0.15, 0.42, -1.94, sx * 0.45 + 0.15, 0.58, -1.88, PALETTE.headlight);
-    addBox(tailOff, sx * 0.62 - 0.15, 0.5, 1.88, sx * 0.62 + 0.15, 0.65, 1.94, PALETTE.tailOff);
-    addBox(tailOn, sx * 0.62 - 0.15, 0.5, 1.88, sx * 0.62 + 0.15, 0.65, 1.94, PALETTE.tailOn);
+    const [hx, hy] = look.head, [tx, ty] = look.tail;
+    const h = id === 'sport' ? 0.05 : 0.08;
+    addBox(head, sx * hx - 0.15, hy - h, nose - 0.04, sx * hx + 0.15, hy + h, nose + 0.02, PALETTE.headlight);
+    const halfW = id === 'sport' ? 0.24 : id === 'jeep' ? 0.1 : 0.15;
+    addBox(tailOff, sx * tx - halfW, ty - 0.075, tail - 0.02, sx * tx + halfW, ty + 0.075, tail + 0.04, PALETTE.tailOff);
+    addBox(tailOn, sx * tx - halfW, ty - 0.075, tail - 0.02, sx * tx + halfW, ty + 0.075, tail + 0.04, PALETTE.tailOn);
   }
-  // A wheel: a six-sided prism about the x axis, radius 0.32, width 0.25.
-  for (let i = 0; i < 6; i++) {
-    const a0 = (i / 6) * Math.PI * 2, a1 = ((i + 1) / 6) * Math.PI * 2;
-    const ring = (a, x) => [x, Math.sin(a) * 0.32, Math.cos(a) * 0.32];
-    addQuad(wheel, ring(a0, -0.125), ring(a1, -0.125), ring(a1, 0.125), ring(a0, 0.125), PALETTE.wheel, [0, 0, 0]);
-    addSolidTri(wheel, [-0.125, 0, 0], ring(a0, -0.125), ring(a1, -0.125), PALETTE.wheel, [0, 0, 0]);
-    addSolidTri(wheel, [0.125, 0, 0], ring(a0, 0.125), ring(a1, 0.125), PALETTE.wheel, [0, 0, 0]);
+  // A wheel: an eight-sided prism about the x axis.
+  const [radius, width] = look.wheel;
+  const x = width / 2;
+  for (let i = 0; i < 8; i++) {
+    const a0 = (i / 8) * Math.PI * 2, a1 = ((i + 1) / 8) * Math.PI * 2;
+    const ring = (a, at, r = radius) => [at, Math.sin(a) * r, Math.cos(a) * r];
+    addQuad(wheel, ring(a0, -x), ring(a1, -x), ring(a1, x), ring(a0, x), PALETTE.wheel, [0, 0, 0]);
+    for (const s of [-1, 1]) {
+      addSolidTri(wheel, [s * x, 0, 0], ring(a0, s * x), ring(a1, s * x), PALETTE.wheel, [0, 0, 0]);
+      addSolidTri(wheel, [s * (x + 0.01), 0, 0], ring(a0, s * (x + 0.01), radius * 0.5), ring(a1, s * (x + 0.01), radius * 0.5), PALETTE.stone, [0, 0, 0]);
+    }
   }
-  // The shadow: a flat 1.9 × 4.0 quad.
-  addFlat(shadow, [-0.95, 0, -2], [0.95, 0, -2], [0.95, 0, 2], [-0.95, 0, 2], PALETTE.black, [0, 1, 0]);
+  const w = look.shadow;
+  addFlat(shadow, [-w, 0, -2], [w, 0, -2], [w, 0, 2], [-w, 0, 2], PALETTE.black, [0, 1, 0]);
   return { body, head, tailOff, tailOn, wheel, shadow };
 }
 
@@ -418,7 +492,7 @@ let gl = null;
 let program = null;
 let attribs = {};
 let uniforms = {};
-let carParts = null; // The car's meshes, shared by every track.
+let carParts = null; // Each car's meshes by id, shared by every track.
 let world = null; // The current track's { tiles: [{ mesh, x, z }], peaks }.
 const worlds = new Map(); // Built worlds by track id, so switching back is instant.
 
@@ -698,11 +772,12 @@ function initRenderer(canvas) {
   if (!gl) return false;
   try {
     setupGL();
-    const parts = carMeshes();
-    carParts = {
-      body: upload(parts.body), head: upload(parts.head), tailOff: upload(parts.tailOff),
-      tailOn: upload(parts.tailOn), wheel: upload(parts.wheel), shadow: upload(parts.shadow),
-    };
+    carParts = {};
+    for (const id of Object.keys(CAR_LOOKS)) {
+      const parts = carMeshes(id);
+      carParts[id] = {};
+      for (const name of Object.keys(parts)) carParts[id][name] = upload(parts[name]);
+    }
   } catch (error) {
     console.error(error);
     gl = null;
@@ -722,7 +797,7 @@ function useTrack(track) {
 
 // ── Drawing ──
 
-// view: { car: {x, z, heading, steer, u, v}, carY, slope, camYaw, camSlope, rollVis, pitchVis, shake, clock, braking, dark }
+// view: { carId, car: {x, z, heading, steer, u, v}, carY, slope, camYaw, camSlope, rollVis, pitchVis, shake, clock, braking, dark }
 // carY is the road height under the car; slope and camSlope are rise per metre ahead of the car and camera.
 function renderScene(view) {
   if (!gl || !world) return;
@@ -777,7 +852,8 @@ function renderScene(view) {
   }
 
   // The car follows the road's pitch; its body also rolls and dips, the wheels only turn.
-  const parts = carParts;
+  const parts = carParts[view.carId];
+  const [radius, , halfTrack] = CAR_LOOKS[view.carId].wheel;
   const yaw = -c.heading;
   const roadPitch = Math.atan(view.slope);
   const body = place(c.x, y, c.z, yaw, roadPitch + view.pitchVis, view.rollVis);
@@ -787,8 +863,8 @@ function renderScene(view) {
   else drawMesh(parts.tailOff, body, { glow: view.dark ? 1 : 0.3 });
   const front = -c.steer * steerLimit(Math.abs(c.u));
   const chassis = place(c.x, y, c.z, yaw, roadPitch);
-  for (const [lx, lz] of [[-0.78, -1.2], [0.78, -1.2], [-0.78, 1.2], [0.78, 1.2]]) {
-    drawMesh(parts.wheel, multiply(chassis, place(lx, 0.32, lz, lz < 0 ? front : 0)));
+  for (const [sx, lz] of [[-1, -1.2], [1, -1.2], [-1, 1.2], [1, 1.2]]) {
+    drawMesh(parts.wheel, multiply(chassis, place(sx * halfTrack, radius, lz, lz < 0 ? front : 0)));
   }
   gl.enable(gl.BLEND);
   gl.depthMask(false);

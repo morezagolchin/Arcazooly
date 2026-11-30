@@ -10,7 +10,7 @@ glider/index.html   Glider: a low-poly 3D flier, drawn with plain WebGL
 backroad/           Backroad: a low-poly 3D time trial, split into several scripts
   index.html        the page, its rules and controls
   track.js          builds the road, scenery and ground from a track file
-  car.js            car physics and collisions
+  car.js            the cars, their physics and collisions
   render.js         the WebGL drawing
   audio.js          synthesized sound effects and music (Web Audio, no files)
   tracks/           one data file per track (pine-hollow.js, kestrel-pass.js)
@@ -47,6 +47,8 @@ more `<script src="tracks/<name>.js">` line in `backroad/index.html`.
 Every loaded track appears in the picker on the start and finish screens, in load order; the page opens on the first.
 Each keeps its own best time: the first one as `backroad`, every later one as `backroad-<track id>`
 (saved as `arcazooly:backroad-<track id>:best`). Add a `game-best` line for it to the Backroad card in `index.html`.
+Each car also keeps its own: the first car (the Hatch) uses the ids above, the others add `-<car id>`
+(`backroad-sport`, `backroad-kestrel-pass-jeep`). The home card shows the Hatch's times.
 Don't reorder the first track or change an id once released, or saved times are lost.
 
 ### Elevation

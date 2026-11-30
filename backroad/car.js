@@ -6,8 +6,8 @@
 const CAR = {
   a: 1.15, b: 1.35, cgHeight: 0.4, yawInertia: 1.5, gravity: 9.81,
   engine: 7.6, engineTop: 50, roll: 0.25, aero: 0.0006,
-  brake: 11, brakeFront: 0.65, driveFront: 0.5, reverse: 3, reverseTop: 4.2,
-  grip: 1.0, rearGrip: 1.1, grassGrip: 0.6, grassDrag: 0.29,
+  brake: 11, brakeFront: 0.65, driveFront: 1, reverse: 3, reverseTop: 4.2,
+  grip: 1.0, rearGrip: 1.1, grassGrip: 0.6, grassDrag: 0.17,
   frontStiff: 14, rearStiff: 18, slipSoft: 0.12, assist: 25, assistMax: 8,
   steerMax: 0.55, steerFade: 31, steerRate: 3.5, steerReturn: 6,
   radius: 0.9, circleOffset: 1.1, // two collision circles at ±1.1 m along the car
@@ -15,47 +15,58 @@ const CAR = {
   slopeGain: 1.5, // gravity along the road, made 1.5× stronger than real so hills are felt
 };
 const WHEELBASE = CAR.a + CAR.b;
-function newCar(x, z, heading) { return { x, z, heading, u: 0, v: 0, r: 0, steer: 0, ax: 0, ay: 0, slip: 0 }; }
+// The cars, each CAR with its own changes; driveFront is the share of the engine at the front
+// wheels. Size, wheelbase and steering are the same for all, so they fit the same gaps.
+const CARS = [
+  { id: 'hatch', name: 'Hatch', drive: 'FWD', color: '#2fae5a', spec: CAR },
+  { id: 'sport', name: 'Coupé', drive: 'RWD', color: '#dd3b32', spec: { ...CAR,
+    driveFront: 0, engine: 9.2, engineTop: 58, brake: 12, grip: 1.08, rearGrip: 1.08, assist: 20, assistMax: 6 } },
+  { id: 'jeep', name: '4×4', drive: 'AWD', color: '#f5c518', spec: { ...CAR,
+    driveFront: 0.5, engine: 4.6, engineTop: 39, brake: 10, cgHeight: 0.55, yawInertia: 1.85, grip: 0.87,
+    grassGrip: 0.8, grassDrag: 0.15 } },
+];
+function newCar(x, z, heading, spec = CAR) { return { x, z, heading, u: 0, v: 0, r: 0, steer: 0, ax: 0, ay: 0, slip: 0, spec }; }
 function steerLimit(u) { return CAR.steerMax / (1 + (u / CAR.steerFade) ** 2); }
 // u forward, v right (m/s), r yaw rate (rad/s, + = turning right). input {gas, brake, steer}; grass 0..1.
 // slope: the road's rise per metre in the car's forward direction (+ uphill); 0 on a flat track.
 function stepCar(car, input, grass, dt, slope = 0) {
+  const P = car.spec;
   const target = Math.max(-1, Math.min(1, input.steer));
-  const rate = target === 0 || Math.sign(target) !== Math.sign(car.steer) ? CAR.steerReturn : CAR.steerRate;
+  const rate = target === 0 || Math.sign(target) !== Math.sign(car.steer) ? P.steerReturn : P.steerRate;
   const diff = target - car.steer;
   car.steer += Math.sign(diff) * Math.min(Math.abs(diff), rate * dt);
   const { u, v, r } = car;
   const delta = car.steer * steerLimit(Math.abs(u));
-  const g = CAR.gravity, mu = CAR.grip + (CAR.grassGrip - CAR.grip) * grass;
+  const g = CAR.gravity, mu = P.grip + (P.grassGrip - P.grip) * grass;
   let drive = 0, brake = 0;
-  if (u > 0.5) { drive = input.gas * CAR.engine * Math.max(0, 1 - (u / CAR.engineTop) ** 2); brake = input.brake * CAR.brake; }
-  else if (u < -0.5) { drive = -input.brake * CAR.reverse * Math.max(0, 1 + u / CAR.reverseTop); brake = -input.gas * CAR.brake; }
-  else drive = input.gas * CAR.engine - input.brake * CAR.reverse;
-  const nf = Math.max(0.15 * g, (g * CAR.b - car.ax * CAR.cgHeight) / WHEELBASE); // weight transfer
-  const nr = Math.max(0.15 * g, (g * CAR.a + car.ax * CAR.cgHeight) / WHEELBASE);
-  const capF = mu * nf, capR = mu * CAR.rearGrip * nr;
+  if (u > 0.5) { drive = input.gas * P.engine * Math.max(0, 1 - (u / P.engineTop) ** 2); brake = input.brake * P.brake; }
+  else if (u < -0.5) { drive = -input.brake * P.reverse * Math.max(0, 1 + u / P.reverseTop); brake = -input.gas * P.brake; }
+  else drive = input.gas * P.engine - input.brake * P.reverse;
+  const nf = Math.max(0.15 * g, (g * P.b - car.ax * P.cgHeight) / WHEELBASE); // weight transfer
+  const nr = Math.max(0.15 * g, (g * P.a + car.ax * P.cgHeight) / WHEELBASE);
+  const capF = mu * nf, capR = mu * P.rearGrip * nr;
   const clamp = (x, m) => Math.max(-m, Math.min(m, x));
-  const fxf = clamp(drive * CAR.driveFront - brake * CAR.brakeFront, 0.9 * capF);
-  const fxr = clamp(drive * (1 - CAR.driveFront) - brake * (1 - CAR.brakeFront), 0.9 * capR);
+  const fxf = clamp(drive * P.driveFront - brake * P.brakeFront, 0.9 * capF);
+  const fxr = clamp(drive * (1 - P.driveFront) - brake * (1 - P.brakeFront), 0.9 * capR);
   const latF = Math.sqrt(capF * capF - fxf * fxf), latR = Math.sqrt(capR * capR - fxr * fxr); // friction circle
-  const cd = Math.cos(delta), sd = Math.sin(delta), vyF = v + CAR.a * r;
+  const cd = Math.cos(delta), sd = Math.sin(delta), vyF = v + P.a * r;
   const alphaF = Math.atan2(-u * sd + vyF * cd, Math.max(Math.abs(u * cd + vyF * sd), 0.5));
-  const alphaR = Math.atan2(v - CAR.b * r, Math.max(Math.abs(u), 0.5));
-  const fyf = -latF * Math.tanh((CAR.frontStiff * nf * alphaF) / latF);
-  const fyr = -latR * Math.tanh((CAR.rearStiff * nr * alphaR) / latR);
-  const resist = (CAR.roll + CAR.aero * u * u + CAR.grassDrag * grass * Math.abs(u)) * Math.sign(u) * Math.min(1, Math.abs(u) / 0.3);
+  const alphaR = Math.atan2(v - P.b * r, Math.max(Math.abs(u), 0.5));
+  const fyf = -latF * Math.tanh((P.frontStiff * nf * alphaF) / latF);
+  const fyr = -latR * Math.tanh((P.rearStiff * nr * alphaR) / latR);
+  const resist = (P.roll + P.aero * u * u + P.grassDrag * grass * Math.abs(u)) * Math.sign(u) * Math.min(1, Math.abs(u) / 0.3);
   const fx = fxf * cd - fyf * sd + fxr - resist;
   const fy = fxf * sd + fyf * cd + fyr;
-  let yawAcc = (CAR.a * (fxf * sd + fyf * cd) - CAR.b * fyr) / CAR.yawInertia;
+  let yawAcc = (P.a * (fxf * sd + fyf * cd) - P.b * fyr) / P.yawInertia;
   if (Math.abs(u) > 3) { // stability assist: past ~7° of body slip, swing the nose back
     const beta = Math.atan2(v, Math.abs(u));
-    const extra = beta - Math.max(-CAR.slipSoft, Math.min(CAR.slipSoft, beta));
-    yawAcc += Math.max(-CAR.assistMax, Math.min(CAR.assistMax, CAR.assist * extra)) * Math.sign(u);
+    const extra = beta - Math.max(-P.slipSoft, Math.min(P.slipSoft, beta));
+    yawAcc += Math.max(-P.assistMax, Math.min(P.assistMax, P.assist * extra)) * Math.sign(u);
   }
   let nu = u + (fx + v * r) * dt, nv = v + (fy - u * r) * dt, nr2 = r + yawAcc * dt;
   if (slope) nu -= CAR.gravity * CAR.slopeGain * slope * dt; // Hills: skipped entirely when flat.
   const w = Math.max(0, Math.min(1, (Math.hypot(nu, nv) - 1.5) / 3)); // low speed: blend to a kinematic car
-  if (w < 1) { const rk = (nu * Math.tan(delta)) / WHEELBASE; nr2 = w * nr2 + (1 - w) * rk; nv = w * nv + (1 - w) * rk * CAR.b; }
+  if (w < 1) { const rk = (nu * Math.tan(delta)) / WHEELBASE; nr2 = w * nr2 + (1 - w) * rk; nv = w * nv + (1 - w) * rk * P.b; }
   if (Math.abs(nu) < 0.05 && !input.gas && !input.brake) nu = 0;
   car.ax += (fx - car.ax) * Math.min(1, dt * 6);
   car.ay = fy;
@@ -226,4 +237,4 @@ function autopilotInput(car, near, track, opts = { grip: 0.7, brake: 5 }) {
   return { gas, brake, steer };
 }
 
-if (typeof module !== 'undefined') module.exports = { CAR, WHEELBASE, newCar, steerLimit, stepCar, collideCar, collideWalls, autopilotInput };
+if (typeof module !== 'undefined') module.exports = { CAR, CARS, WHEELBASE, newCar, steerLimit, stepCar, collideCar, collideWalls, autopilotInput };
