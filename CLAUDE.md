@@ -10,8 +10,8 @@ index.html              home page: one card per game
 snake/index.html        Snake (Canvas 2D), the reference page skeleton
 glider/index.html       Glider (low-poly 3D in plain WebGL)
 .claude/agents/         the subagents below
-.claude/scripts/        check.py (static checks), shot.py (headless screenshots + scripted runs)
-.claude/plans/          plan files written by planner/architect (not committed)
+.claude/scripts/        static checks, screenshots and regression runs (see Checks)
+.claude/plans/          plan files for features (not committed)
 ```
 
 `README.md` explains how to add a game. Read it before adding one.
@@ -41,45 +41,47 @@ glider/index.html       Glider (low-poly 3D in plain WebGL)
 .claude/scripts/shot.py glider/index.html /tmp/g.png       # screenshot; prints JS errors
 .claude/scripts/shot.py glider/index.html /tmp/g.png --dark --size 390x844
 .claude/scripts/shot.py glider/index.html /tmp/g.png --eval run.js   # drive the game, set window.__report
+.claude/scripts/shots.sh glider/index.html /tmp/g          # light, dark, phone, phone dark
+.claude/scripts/shot.py backroad/index.html /tmp/l.png --eval .claude/scripts/laps.js   # Backroad lap times
+.claude/scripts/walls.js                                   # Backroad collision sweep (Kestrel Pass)
 ```
+
+Run `laps.js` after any change under `backroad/`, and `walls.js` after a change to its
+`track.js`, `car.js` or a track file. When a test script will be useful again, save it in
+`.claude/scripts/` instead of leaving it in a temporary folder.
 
 Headless Firefox doesn't paint WebGL canvases into screenshots. `shot.py` gets around this by
 swapping each canvas for an image of its pixels, so always use it rather than calling Firefox
 yourself.
 
-## Workflow: always work through the subagents
+## Workflow: do the work, then get it reviewed
 
-The main session **orchestrates**. It doesn't write game code itself. Every code change goes
-through the subagents in `.claude/agents/`:
+The main session plans and writes the code itself. Subagents are for what is cheaper or better
+done separately; each one starts cold, so don't delegate small tasks.
 
-| Agent | Model / effort | Job |
-|---|---|---|
-| `planner` | Opus, high | **What** to build: player experience, rules, controls, scope, "done when" checks. Writes `.claude/plans/<slug>.md`. |
-| `architect` | Opus, high | **How** to build it: loop, state, data, formulas, rendering, function list, test hooks. Appends "Implementation design" to the plan. |
-| `coder` | Sonnet, medium | **Writes the code** from the plan, runs `check.py` and a smoke screenshot. |
-| `tester` | Sonnet, medium (Haiku for small changes) | **Verifies**: checks, screenshots (light, dark, phone), scripted runs per "done when", code review. Read-only. Returns PASS/FAIL. |
+| Agent | Model / effort | Job | When |
+|---|---|---|---|
+| `reviewer` | Sonnet, medium | Independent, read-only review: diff, attempts to break it, screenshots. PASS/FAIL. | Once per feature |
+| `runner` | Haiku | Runs listed check and screenshot commands, reports pass/fail. No fixing or judging. | Only for a long list of commands |
+| `advisor` | Opus, high | Answers one hard technical question in a short note. No code or prototypes. | Rarely |
+
+The built-in `Explore` agent (with `model: "haiku"`) is only for when the repo is too big to
+search directly.
 
 Pick the route by the size of the request:
 
 1. **New game, new feature, or anything touching several parts:**
-   `planner` → `architect` → `coder` → `tester`.
-   - After the planner, show the user the summary in a few lines. If it lists open questions
-     the user really has to decide, ask them (AskUserQuestion) before continuing. Otherwise
-     carry on.
-   - If the tester returns FAIL, send its findings to `coder`, then run `tester` again. After
-     two failed rounds, stop and tell the user what's still failing.
-2. **Small, clear change** (bug fix, tuning a constant, copy text, a style tweak):
-   `coder` → `tester`. Give the coder the exact change. Run the tester with `model: "haiku"`
-   (an override on the Agent call) and have it check just that change: `check.py`, a
-   screenshot, and the diff. If a small change fails twice, switch to the full route.
+   - Write a short plan in `.claude/plans/<slug>.md`: what the player sees and does, controls,
+     what is out of scope, and checkable "done when" items. Ask the user (AskUserQuestion)
+     only about decisions that are really theirs.
+   - Write the code, run the checks above, and look at the screenshots.
+   - Run `reviewer` once. Fix what it finds, then have it check only those fixes. After two
+     failed rounds, stop and tell the user what's still failing.
+2. **Small, clear change** (bug fix, tuning a constant, copy text, a style tweak): make it,
+   run `check.py` and a screenshot, and skip the review.
 3. **Questions and explanations** (no code changes): answer directly, without agents.
 
-How to hand work over:
-- Pass **file paths**, not pasted content: the plan path, the files to touch, and the
-  screenshot paths. Every agent starts without your context, so write each prompt as a
-  self-contained brief: the goal, the plan path, the constraints, and what to report.
-- Run agents in sequence when one needs another's output. Two independent tasks (e.g. two
-  different games) may run in parallel, each with its own plan file.
-- Relay results to the user briefly: what was built or changed, the tester's result, anything
-  not verified, and the screenshot paths. The agents' reports aren't shown to the user, so
-  pass on what matters.
+Give an agent a self-contained brief: the goal, file paths (not pasted content), constraints,
+and what to report. Ask only for the checks that matter. Their reports aren't shown to the
+user, so pass on what matters: what changed, the result, what's not verified, and screenshot
+paths.
