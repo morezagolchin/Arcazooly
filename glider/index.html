@@ -358,6 +358,14 @@
 
   <site-footer source="https://github.com/morezagolchin/Arcazooly" ai></site-footer>
 
+  <!-- The shared engine: classic scripts, so the page also works opened from disk. -->
+  <script src="../engine/core/loop.js"></script>
+  <script src="../engine/core/page.js"></script>
+  <script src="../engine/core/input.js"></script>
+  <script src="../engine/3d/math.js"></script>
+  <script src="../engine/3d/shapes.js"></script>
+  <script src="../engine/3d/gl.js"></script>
+
   <script>
     // ── arcazooly shared script ───────────────────────────────────────────
     // Keep this block the same in every page; page scripts go after it.
@@ -458,7 +466,6 @@
     };
 
     // Colours of the scene. Dark mode flies at dusk.
-    const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
     const PALETTE = {
       grass: hex('#86b46d'),
       grass2: hex('#7aa963'),
@@ -482,21 +489,9 @@
       light: { sky: hex('#d5e3e6'), sun: [0.62, 0.6, 0.55], ambient: [0.5, 0.53, 0.58], fog: [45, 140] },
       dark: { sky: hex('#3b3846'), sun: [0.55, 0.38, 0.3], ambient: [0.36, 0.36, 0.5], fog: [35, 135] },
     };
-    const SUN_DIR = normalize([-0.45, 0.8, 0.4]);
 
     const canvas = document.getElementById('view');
     const viewArea = document.getElementById('view-area');
-    const overlay = document.getElementById('overlay');
-    const overlayTitle = document.getElementById('overlay-title');
-    const overlayText = document.getElementById('overlay-text');
-    const overlayButton = document.getElementById('overlay-button');
-    const scoreEl = document.getElementById('score');
-    const bestEl = document.getElementById('best');
-    const bestStat = document.getElementById('best-stat');
-    const pauseButton = document.getElementById('pause');
-    const newGameButton = document.getElementById('new-game');
-    const touchScreen = matchMedia('(pointer: coarse)');
-    const darkScheme = matchMedia('(prefers-color-scheme: dark)');
 
     // 'ready' (before the first move), 'running', 'paused' or 'over'.
     let state = 'ready';
@@ -514,174 +509,20 @@
     let best = bestScore.get(GAME);
     let bestAtStart = best;
     let endedAt = 0;
-    let frameId = 0;
-    let lastTime = 0;
     let sky = SKIES.light;
     const chunks = new Map(); // Chunk index → { buffer, count }
 
     // Steering held down, by where it comes from ('key:ArrowLeft', 'pointer:3', …).
-    const held = { left: new Set(), right: new Set() };
-
-    // ── Maths ──
-
-    function normalize(v) {
-      const l = Math.hypot(v[0], v[1], v[2]) || 1;
-      return [v[0] / l, v[1] / l, v[2] / l];
-    }
-
-    function sub(a, b) {
-      return [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-    }
-
-    function cross(a, b) {
-      return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-    }
-
-    function dot(a, b) {
-      return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-    }
-
-    // 4×4 matrices, column by column, the way WebGL reads them.
-    function multiply(a, b) {
-      const out = new Float32Array(16);
-      for (let c = 0; c < 4; c++) {
-        for (let r = 0; r < 4; r++) {
-          let sum = 0;
-          for (let k = 0; k < 4; k++) sum += a[k * 4 + r] * b[c * 4 + k];
-          out[c * 4 + r] = sum;
-        }
-      }
-      return out;
-    }
-
-    function perspective(fovY, aspect, near, far) {
-      const f = 1 / Math.tan(fovY / 2);
-      const nf = 1 / (near - far);
-      return new Float32Array([f / aspect, 0, 0, 0, 0, f, 0, 0, 0, 0, (far + near) * nf, -1, 0, 0, 2 * far * near * nf, 0]);
-    }
-
-    function lookAt(eye, target) {
-      const z = normalize(sub(eye, target));
-      const x = normalize(cross([0, 1, 0], z));
-      const y = cross(z, x);
-      return new Float32Array([
-        x[0], y[0], z[0], 0,
-        x[1], y[1], z[1], 0,
-        x[2], y[2], z[2], 0,
-        -dot(x, eye), -dot(y, eye), -dot(z, eye), 1,
-      ]);
-    }
-
-    // Moves, turns (yaw about y, then pitch about x, then roll about z) and scales a mesh.
-    function place(x, y, z, yaw = 0, pitch = 0, roll = 0, sx = 1, sy = sx, sz = sx) {
-      const cy = Math.cos(yaw), sny = Math.sin(yaw);
-      const cp = Math.cos(pitch), snp = Math.sin(pitch);
-      const cr = Math.cos(roll), snr = Math.sin(roll);
-      const ry = [cy, 0, -sny, 0, 0, 1, 0, 0, sny, 0, cy, 0, 0, 0, 0, 1];
-      const rx = [1, 0, 0, 0, 0, cp, snp, 0, 0, -snp, cp, 0, 0, 0, 0, 1];
-      const rz = [cr, snr, 0, 0, -snr, cr, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
-      const m = multiply(multiply(ry, rx), rz);
-      for (let i = 0; i < 3; i++) {
-        m[i] *= sx;
-        m[4 + i] *= sy;
-        m[8 + i] *= sz;
-      }
-      m[12] = x;
-      m[13] = y;
-      m[14] = z;
-      return m;
-    }
-
-    // A repeatable random number in [0, 1) for each grid point, so chunks meet without seams.
-    function hash(x, z, seed) {
-      let h = Math.imul(x, 374761393) ^ Math.imul(z, 668265263) ^ Math.imul(seed, 1442695041);
-      h = Math.imul(h ^ (h >>> 13), 1274126177);
-      h ^= h >>> 16;
-      return (h >>> 0) / 4294967296;
-    }
+    const held = createHeld(['left', 'right']);
 
     const rand = (min, max) => min + Math.random() * (max - min);
     const pick = (list) => list[Math.floor(Math.random() * list.length)];
 
     // ── Meshes ──
 
-    // Triangles as flat lists of position, normal and colour (9 numbers per corner).
-    // `out` is any direction the face should look towards: its normal is flipped to match,
-    // so the order of the corners doesn't matter.
-    function addTri(data, a, b, c, color, out) {
-      let n = normalize(cross(sub(b, a), sub(c, a)));
-      if (dot(n, out) < 0) n = [-n[0], -n[1], -n[2]];
-      for (const p of [a, b, c]) data.push(p[0], p[1], p[2], n[0], n[1], n[2], color[0], color[1], color[2]);
-    }
-
-    // Faces pointing away from a centre point, for solid shapes.
-    function addSolidTri(data, a, b, c, color, center) {
-      const mid = [(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3, (a[2] + b[2] + c[2]) / 3];
-      addTri(data, a, b, c, color, sub(mid, center));
-    }
-
-    // A cone with `sides` sides, standing at (x, y, z), without its base.
-    function addCone(data, x, y, z, radius, height, sides, colors, turn) {
-      const apex = [x, y + height, z];
-      for (let i = 0; i < sides; i++) {
-        const a0 = turn + (i / sides) * Math.PI * 2;
-        const a1 = turn + ((i + 1) / sides) * Math.PI * 2;
-        const p0 = [x + Math.cos(a0) * radius, y, z + Math.sin(a0) * radius];
-        const p1 = [x + Math.cos(a1) * radius, y, z + Math.sin(a1) * radius];
-        addSolidTri(data, apex, p0, p1, colors[i % colors.length], [x, y + height * 0.3, z]);
-      }
-    }
-
-    function addPine(data, x, y, z, size) {
-      const turn = Math.random() * Math.PI;
-      // Trunk: a six-sided post.
-      for (let i = 0; i < 6; i++) {
-        const a0 = (i / 6) * Math.PI * 2;
-        const a1 = ((i + 1) / 6) * Math.PI * 2;
-        const r = 0.22 * size;
-        const p0 = [x + Math.cos(a0) * r, y, z + Math.sin(a0) * r];
-        const p1 = [x + Math.cos(a1) * r, y, z + Math.sin(a1) * r];
-        const q0 = [p0[0], y + 0.9 * size, p0[2]];
-        const q1 = [p1[0], y + 0.9 * size, p1[2]];
-        addSolidTri(data, p0, p1, q0, PALETTE.trunk, [x, y, z]);
-        addSolidTri(data, p1, q1, q0, PALETTE.trunk, [x, y, z]);
-      }
-      // Three stacked cones of needles.
-      const greens = [PALETTE.pine, PALETTE.pine2];
-      addCone(data, x, y + 0.6 * size, z, 1.25 * size, 1.5 * size, 7, greens, turn);
-      addCone(data, x, y + 1.4 * size, z, 0.95 * size, 1.3 * size, 7, greens, turn + 0.4);
-      addCone(data, x, y + 2.1 * size, z, 0.65 * size, 1.2 * size, 7, greens, turn + 0.8);
-    }
-
-    // A lumpy rock: an icosahedron with its corners pushed in and out, squashed a little.
-    const ICO_T = (1 + Math.sqrt(5)) / 2;
-    const ICO_POINTS = [
-      [-1, ICO_T, 0], [1, ICO_T, 0], [-1, -ICO_T, 0], [1, -ICO_T, 0],
-      [0, -1, ICO_T], [0, 1, ICO_T], [0, -1, -ICO_T], [0, 1, -ICO_T],
-      [ICO_T, 0, -1], [ICO_T, 0, 1], [-ICO_T, 0, -1], [-ICO_T, 0, 1],
-    ].map(normalize);
-    const ICO_FACES = [
-      [0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11],
-      [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8],
-      [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9],
-      [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1],
-    ];
-
-    function rockMesh() {
-      const data = [];
-      const points = ICO_POINTS.map((p) => {
-        const s = rand(0.78, 1.15);
-        return [p[0] * s, p[1] * s * 0.8 + 0.35, p[2] * s];
-      });
-      for (const [a, b, c] of ICO_FACES) {
-        addSolidTri(data, points[a], points[b], points[c], Math.random() < 0.5 ? PALETTE.stone : PALETTE.stone2, [0, 0.35, 0]);
-      }
-      return data;
-    }
-
     function pineMesh() {
       const data = [];
-      addPine(data, 0, 0, 0, 1);
+      addPine(data, 0, 0, 0, 1, Math.random() * Math.PI, PALETTE);
       return data;
     }
 
@@ -780,7 +621,7 @@
         for (let i = 1; i < HALF_WIDTH_CELLS * 2; i++) {
           const p = rows[j][i];
           if (Math.abs(p[0]) < 11.5 || p[1] > 11 || hash(i, iz0 + j, 6) > 0.2) continue;
-          addPine(data, p[0], p[1] - 0.25, p[2], rand(1, 1.7));
+          addPine(data, p[0], p[1] - 0.25, p[2], rand(1, 1.7), Math.random() * Math.PI, PALETTE);
         }
       }
       return upload(data);
@@ -799,80 +640,14 @@
       for (let i = first; i <= last; i++) if (!chunks.has(i)) chunks.set(i, buildChunk(i));
     }
 
-    // ── WebGL ──
+    // ── Models ──
 
-    const VERTEX_SHADER = `
-      attribute vec3 aPos;
-      attribute vec3 aNormal;
-      attribute vec3 aColor;
-      uniform mat4 uViewProj;
-      uniform mat4 uModel;
-      uniform vec3 uEye;
-      uniform vec3 uSunDir;
-      uniform vec3 uSun;
-      uniform vec3 uAmbient;
-      uniform vec2 uFog;
-      uniform float uGlow;
-      varying vec3 vColor;
-      varying float vFog;
-      void main() {
-        vec4 world = uModel * vec4(aPos, 1.0);
-        vec3 n = normalize((uModel * vec4(aNormal, 0.0)).xyz);
-        vec3 light = uAmbient * (0.8 + 0.2 * n.y) + uSun * max(dot(n, uSunDir), 0.0);
-        vColor = mix(aColor * light, aColor, uGlow);
-        vFog = smoothstep(uFog.x, uFog.y, distance(world.xyz, uEye));
-        gl_Position = uViewProj * world;
-      }
-    `;
-
-    const FRAGMENT_SHADER = `
-      precision mediump float;
-      uniform vec3 uSky;
-      uniform float uAlpha;
-      varying vec3 vColor;
-      varying float vFog;
-      void main() {
-        gl_FragColor = vec4(mix(vColor, uSky, vFog), uAlpha);
-      }
-    `;
-
-    const gl = canvas.getContext('webgl', { antialias: true });
-    let program = null;
-    let attribs = {};
-    let uniforms = {};
     let meshes = {};
-
-    function setupGL() {
-      const compile = (type, source) => {
-        const shader = gl.createShader(type);
-        gl.shaderSource(shader, source);
-        gl.compileShader(shader);
-        if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader));
-        return shader;
-      };
-      program = gl.createProgram();
-      gl.attachShader(program, compile(gl.VERTEX_SHADER, VERTEX_SHADER));
-      gl.attachShader(program, compile(gl.FRAGMENT_SHADER, FRAGMENT_SHADER));
-      gl.linkProgram(program);
-      if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
-      gl.useProgram(program);
-      for (const name of ['aPos', 'aNormal', 'aColor']) {
-        attribs[name] = gl.getAttribLocation(program, name);
-        gl.enableVertexAttribArray(attribs[name]);
-      }
-      for (const name of ['uViewProj', 'uModel', 'uEye', 'uSunDir', 'uSun', 'uAmbient', 'uFog', 'uGlow', 'uSky', 'uAlpha']) {
-        uniforms[name] = gl.getUniformLocation(program, name);
-      }
-      gl.enable(gl.DEPTH_TEST);
-      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-      gl.uniform3fv(uniforms.uSunDir, SUN_DIR);
-      buildModels();
-    }
 
     // The rocks and shards are shaped at random, once per visit.
     function buildModels() {
       meshes = {
-        rocks: [rockMesh(), rockMesh(), rockMesh(), rockMesh()].map(upload),
+        rocks: [0, 1, 2, 3].map(() => upload(rockMesh(Math.random, PALETTE))),
         pine: upload(pineMesh()),
         gem: upload(gemMesh()),
         glider: upload(gliderMesh()),
@@ -881,28 +656,10 @@
       };
     }
 
-    function upload(data) {
-      const buffer = gl.createBuffer();
-      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);
-      return { buffer, count: data.length / 9 };
-    }
-
-    function drawMesh(mesh, model, { glow = 0, alpha = 1 } = {}) {
-      gl.bindBuffer(gl.ARRAY_BUFFER, mesh.buffer);
-      gl.vertexAttribPointer(attribs.aPos, 3, gl.FLOAT, false, 36, 0);
-      gl.vertexAttribPointer(attribs.aNormal, 3, gl.FLOAT, false, 36, 12);
-      gl.vertexAttribPointer(attribs.aColor, 3, gl.FLOAT, false, 36, 24);
-      gl.uniformMatrix4fv(uniforms.uModel, false, model);
-      gl.uniform1f(uniforms.uGlow, glow);
-      gl.uniform1f(uniforms.uAlpha, alpha);
-      gl.drawArrays(gl.TRIANGLES, 0, mesh.count);
-    }
-
     // ── Game rules ──
 
     function newGame() {
-      stopLoop();
+      loop.stop();
       player = { x: 0, z: 0, vx: 0 };
       speed = START_SPEED;
       distance = 0;
@@ -1044,8 +801,7 @@
     }
 
     function releaseSteer(source) {
-      held.left.delete(source);
-      held.right.delete(source);
+      releaseHeld(held, source);
     }
 
     // Space, P, the overlay button and the pad's middle button: start, pause, resume or play again.
@@ -1064,50 +820,33 @@
     function run() {
       if (!gl || state === 'running' || state === 'over') return;
       setState('running');
-      startLoop();
+      loop.start();
     }
 
     function pause() {
       if (state !== 'running') return;
-      stopLoop();
+      loop.stop();
       setState('paused');
       render();
     }
 
-    function startLoop() {
-      if (frameId) return;
-      lastTime = 0;
-      frameId = requestAnimationFrame(frame);
-    }
-
-    function stopLoop() {
-      cancelAnimationFrame(frameId);
-      frameId = 0;
-    }
-
-    function frame(time) {
-      // Capped, so a slow frame doesn't skip the glider through a rock.
-      const dt = lastTime ? Math.min((time - lastTime) / 1000, 0.05) : 0;
-      lastTime = time;
+    const loop = createLoop((dt) => {
       let keepGoing = false;
       if (state === 'running') {
         // Small steps, so fast gliders can't pass through thin trees.
-        for (let left = dt; left > 0 && state === 'running'; left -= 1 / 120) update(Math.min(left, 1 / 120));
+        fixedSteps(dt, 1 / 120, () => state === 'running', update);
         keepGoing = true;
       }
       if (state === 'over') keepGoing = updateDebris(dt);
       render();
-      frameId = keepGoing ? requestAnimationFrame(frame) : 0;
-    }
+      return keepGoing;
+    }, 0.05);
 
     // ── Page ──
 
     function setState(next) {
       state = next;
-      document.body.dataset.state = next;
-      overlay.hidden = next === 'running';
-      pauseButton.disabled = next === 'ready' || next === 'over';
-      pauseButton.textContent = next === 'paused' ? 'Resume' : 'Pause';
+      showState(next);
       if (!gl) {
         showMessage('No 3D here', "This browser can't draw 3D graphics (WebGL is off or missing), so Glider can't run.", 'Start');
         overlayButton.disabled = true;
@@ -1121,26 +860,14 @@
       }
     }
 
-    function showMessage(title, text, button) {
-      overlayTitle.textContent = title;
-      overlayText.textContent = text;
-      overlayButton.textContent = button;
-    }
-
     function updateScore() {
-      scoreEl.textContent = score;
-      bestEl.textContent = best;
-      bestStat.classList.toggle('is-new', score > bestAtStart);
+      showScore(score, best, score > bestAtStart);
     }
 
     // ── Drawing ──
 
-    // Sizes the canvas to the screen's pixels (up to 2 per CSS pixel, to spare phones).
     function fitView() {
-      const ratio = Math.min(devicePixelRatio || 1, 2);
-      const box = canvas.getBoundingClientRect();
-      canvas.width = Math.round(box.width * ratio);
-      canvas.height = Math.round(box.height * ratio);
+      fitCanvas(canvas);
       render();
     }
 
@@ -1150,21 +877,12 @@
 
     function render() {
       if (!gl || !player) return;
-      gl.viewport(0, 0, canvas.width, canvas.height);
-      gl.clearColor(sky.sky[0], sky.sky[1], sky.sky[2], 1);
-      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-
       // The camera trails behind and above, leaning a little into turns.
       const jolt = shake > 0 ? shake * 0.6 : 0;
       const eye = [player.x * 0.6 + rand(-jolt, jolt), 4.3 + rand(-jolt, jolt), player.z + 8.5];
       const target = [player.x * 0.85, 1, player.z - 10];
       const proj = perspective((58 * Math.PI) / 180, canvas.width / canvas.height, 0.3, 220);
-      gl.uniformMatrix4fv(uniforms.uViewProj, false, multiply(proj, lookAt(eye, target)));
-      gl.uniform3fv(uniforms.uEye, eye);
-      gl.uniform3fv(uniforms.uSun, sky.sun);
-      gl.uniform3fv(uniforms.uAmbient, sky.ambient);
-      gl.uniform2fv(uniforms.uFog, sky.fog);
-      gl.uniform3fv(uniforms.uSky, sky.sky);
+      beginFrame(sky, eye, multiply(proj, lookAt(eye, target)));
 
       const still = place(0, 0, 0);
       for (const chunk of chunks.values()) drawMesh(chunk, still);
@@ -1182,11 +900,7 @@
         const bob = Math.sin(clock * 2.2) * 0.08;
         const yaw = -lean * 0.18;
         drawMesh(meshes.glider, place(player.x, FLY_HEIGHT + bob, player.z, yaw, 0.04, -lean * 0.55));
-        gl.enable(gl.BLEND);
-        gl.depthMask(false);
-        drawMesh(meshes.shadow, place(player.x, 0.2, player.z + 0.3, yaw, 0, 0, 1 - Math.abs(lean) * 0.25, 1, 1), { alpha: 0.2 });
-        gl.depthMask(true);
-        gl.disable(gl.BLEND);
+        drawSeeThrough(meshes.shadow, place(player.x, 0.2, player.z + 0.3, yaw, 0, 0, 1 - Math.abs(lean) * 0.25, 1, 1), 0.2);
       }
 
       for (const d of debris) drawMesh(d.mesh, place(d.x, d.y, d.z, d.turn[0], d.turn[1], 0));
@@ -1194,28 +908,15 @@
 
     // ── Input ──
 
-    addEventListener('keydown', (e) => {
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
-      const dir = KEY_DIRS[e.code];
-      if (dir) {
-        e.preventDefault();
-        if (!e.repeat) holdSteer(dir, `key:${e.code}`);
-        return;
-      }
-      if (e.repeat) return;
-      // Space and Enter on a focused button or link press that instead.
-      const onControl = e.target instanceof Element && e.target.closest('button, a');
-      if (e.code === 'Space' || e.code === 'KeyP') {
-        if (onControl && e.code === 'Space') return;
-        e.preventDefault();
-        primaryAction();
-      } else if (e.code === 'Enter' || e.code === 'NumpadEnter') {
-        if (onControl || state === 'running') return;
-        e.preventDefault();
-        primaryAction();
-      } else if (e.code === 'Escape') {
-        pause();
-      }
+    bindKeys({
+      direction(e) {
+        const dir = KEY_DIRS[e.code];
+        if (dir && !e.repeat) holdSteer(dir, `key:${e.code}`);
+        return !!dir;
+      },
+      primary: primaryAction,
+      running: () => state === 'running',
+      pause,
     });
 
     addEventListener('keyup', (e) => releaseSteer(`key:${e.code}`));
@@ -1244,46 +945,29 @@
     }
 
     // The pad's arrows steer while held; the middle button starts and pauses.
-    for (const button of document.querySelectorAll('.pad button')) {
-      const dir = button.dataset.dir;
-      button.addEventListener('pointerdown', (e) => {
-        e.preventDefault();
+    bindPad(document.querySelectorAll('.pad button'), {
+      down(button, e) {
+        const dir = button.dataset.dir;
         if (!dir) {
           primaryAction();
           return;
         }
         button.setPointerCapture(e.pointerId);
         holdSteer(dir, `pad:${e.pointerId}`);
-      });
-      for (const type of ['pointerup', 'pointercancel']) {
-        button.addEventListener(type, (e) => releaseSteer(`pad:${e.pointerId}`));
-      }
-      // Enter or Space on a focused middle button: a click that no pointer made.
-      button.addEventListener('click', (e) => {
-        if (!dir && e.detail === 0) primaryAction();
-      });
-    }
-
-    // Clicking a button doesn't focus it, so Space keeps controlling the game afterwards.
-    document.addEventListener('mousedown', (e) => {
-      if (e.target instanceof Element && e.target.closest('button')) e.preventDefault();
+      },
+      up: (e) => releaseSteer(`pad:${e.pointerId}`),
+      click(button) {
+        if (!button.dataset.dir) primaryAction();
+      },
     });
 
-    overlayButton.addEventListener('click', primaryAction);
-    pauseButton.addEventListener('click', () => (state === 'running' ? pause() : run()));
-    newGameButton.addEventListener('click', newGame);
+    bindButtons({ primary: primaryAction, running: () => state === 'running', pause, resume: run, newGame });
 
     // Pause when the player looks away, and forget keys that were held then.
-    function lookAway() {
-      held.left.clear();
-      held.right.clear();
+    watchAway(() => {
+      clearHeld(held);
       pause();
-    }
-
-    document.addEventListener('visibilitychange', () => {
-      if (document.hidden) lookAway();
     });
-    addEventListener('blur', lookAway);
 
     darkScheme.addEventListener('change', () => {
       readSky();
@@ -1291,7 +975,7 @@
     });
     addEventListener('resize', fitView);
 
-    if (gl) setupGL();
+    if (initGL(canvas)) buildModels();
     readSky();
     newGame();
     fitView();

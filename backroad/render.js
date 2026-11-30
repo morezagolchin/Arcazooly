@@ -1,89 +1,10 @@
-// Backroad renderer: low-poly flat-shaded WebGL (the same look and shaders as Glider).
-// Needs track.js (seededRandom, groundY, trackIndex, DECK_HALF…) and car.js (steerLimit) loaded first.
+// Backroad renderer: what Backroad draws, on the shared low-poly engine in ../engine/3d.
+// Needs engine/3d, track.js (seededRandom, groundY, trackIndex, DECK_HALF…) and car.js (steerLimit) loaded first.
 // initRenderer(canvas) sets up WebGL, useTrack(track) builds (or reuses) a track's world,
 // and renderScene(view) draws one frame.
 
-// ── Maths (copied from Glider) ──
-
-function normalize(v) {
-  const l = Math.hypot(v[0], v[1], v[2]) || 1;
-  return [v[0] / l, v[1] / l, v[2] / l];
-}
-
-function sub(a, b) {
-  return [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-}
-
-function cross(a, b) {
-  return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-}
-
-function dot(a, b) {
-  return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-}
-
-// 4×4 matrices, column by column, the way WebGL reads them.
-function multiply(a, b) {
-  const out = new Float32Array(16);
-  for (let c = 0; c < 4; c++) {
-    for (let r = 0; r < 4; r++) {
-      let sum = 0;
-      for (let k = 0; k < 4; k++) sum += a[k * 4 + r] * b[c * 4 + k];
-      out[c * 4 + r] = sum;
-    }
-  }
-  return out;
-}
-
-function perspective(fovY, aspect, near, far) {
-  const f = 1 / Math.tan(fovY / 2);
-  const nf = 1 / (near - far);
-  return new Float32Array([f / aspect, 0, 0, 0, 0, f, 0, 0, 0, 0, (far + near) * nf, -1, 0, 0, 2 * far * near * nf, 0]);
-}
-
-function lookAt(eye, target) {
-  const z = normalize(sub(eye, target));
-  const x = normalize(cross([0, 1, 0], z));
-  const y = cross(z, x);
-  return new Float32Array([
-    x[0], y[0], z[0], 0,
-    x[1], y[1], z[1], 0,
-    x[2], y[2], z[2], 0,
-    -dot(x, eye), -dot(y, eye), -dot(z, eye), 1,
-  ]);
-}
-
-// Moves, turns (yaw about y, then pitch about x, then roll about z) and scales a mesh.
-function place(x, y, z, yaw = 0, pitch = 0, roll = 0, sx = 1, sy = sx, sz = sx) {
-  const cy = Math.cos(yaw), sny = Math.sin(yaw);
-  const cp = Math.cos(pitch), snp = Math.sin(pitch);
-  const cr = Math.cos(roll), snr = Math.sin(roll);
-  const ry = [cy, 0, -sny, 0, 0, 1, 0, 0, sny, 0, cy, 0, 0, 0, 0, 1];
-  const rx = [1, 0, 0, 0, 0, cp, snp, 0, 0, -snp, cp, 0, 0, 0, 0, 1];
-  const rz = [cr, snr, 0, 0, -snr, cr, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
-  const m = multiply(multiply(ry, rx), rz);
-  for (let i = 0; i < 3; i++) {
-    m[i] *= sx;
-    m[4 + i] *= sy;
-    m[8 + i] *= sz;
-  }
-  m[12] = x;
-  m[13] = y;
-  m[14] = z;
-  return m;
-}
-
-// A repeatable random number in [0, 1) for each grid point, so the world has no seams.
-function hash(x, z, seed) {
-  let h = Math.imul(x, 374761393) ^ Math.imul(z, 668265263) ^ Math.imul(seed, 1442695041);
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  h ^= h >>> 16;
-  return (h >>> 0) / 4294967296;
-}
-
 // ── Look ──
 
-const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
 const PALETTE = {
   grass: hex('#86b46d'),
   grass2: hex('#7aa963'),
@@ -130,7 +51,6 @@ const SKIES = {
   light: { sky: hex('#d5e3e6'), sun: [0.62, 0.6, 0.55], ambient: [0.5, 0.53, 0.58], fog: [90, 320] },
   dark: { sky: hex('#3b3846'), sun: [0.55, 0.38, 0.3], ambient: [0.36, 0.36, 0.5], fog: [80, 300] },
 };
-const SUN_DIR = normalize([-0.45, 0.8, 0.4]);
 const TILE = 128; // World tiles are 128 m square.
 const FOG_END_MARGIN = 91; // Half a tile's diagonal.
 const PEAK_SHRINK = 0.8; // How far in the distant peaks are drawn (see renderScene).
@@ -138,54 +58,6 @@ const PEAK_SHRINK = 0.8; // How far in the distant peaks are drawn (see renderSc
 const STONE_GLOW = { light: 0.55, dark: 0.15 };
 
 // ── Meshes ──
-
-// Triangles as flat lists of position, normal and colour (9 numbers per corner).
-// `out` is any direction the face should look towards: its normal is flipped to match,
-// so the order of the corners doesn't matter.
-function addTri(data, a, b, c, color, out) {
-  let n = normalize(cross(sub(b, a), sub(c, a)));
-  if (dot(n, out) < 0) n = [-n[0], -n[1], -n[2]];
-  for (const p of [a, b, c]) data.push(p[0], p[1], p[2], n[0], n[1], n[2], color[0], color[1], color[2]);
-}
-
-// Faces pointing away from a centre point, for solid shapes.
-function addSolidTri(data, a, b, c, color, center) {
-  const mid = [(a[0] + b[0] + c[0]) / 3, (a[1] + b[1] + c[1]) / 3, (a[2] + b[2] + c[2]) / 3];
-  addTri(data, a, b, c, color, sub(mid, center));
-}
-
-function addQuad(data, a, b, c, d, color, center) {
-  addSolidTri(data, a, b, c, color, center);
-  addSolidTri(data, a, c, d, color, center);
-}
-
-// A flat quad that faces up (or towards `out`).
-function addFlat(data, a, b, c, d, color, out) {
-  addTri(data, a, b, c, color, out);
-  addTri(data, a, c, d, color, out);
-}
-
-// An axis-aligned box from corner (x0, y0, z0) to (x1, y1, z1).
-function addBox(data, x0, y0, z0, x1, y1, z1, color) {
-  const c = [(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2];
-  const p = (x, y, z) => [x, y, z];
-  const v = [p(x0, y0, z0), p(x1, y0, z0), p(x1, y1, z0), p(x0, y1, z0), p(x0, y0, z1), p(x1, y0, z1), p(x1, y1, z1), p(x0, y1, z1)];
-  for (const [a, b, d, e] of [[0, 1, 2, 3], [4, 5, 6, 7], [0, 1, 5, 4], [3, 2, 6, 7], [0, 3, 7, 4], [1, 2, 6, 5]]) {
-    addQuad(data, v[a], v[b], v[d], v[e], color, c);
-  }
-}
-
-// A cone with `sides` sides, standing at (x, y, z), without its base.
-function addCone(data, x, y, z, radius, height, sides, colors, turn) {
-  const apex = [x, y + height, z];
-  for (let i = 0; i < sides; i++) {
-    const a0 = turn + (i / sides) * Math.PI * 2;
-    const a1 = turn + ((i + 1) / sides) * Math.PI * 2;
-    const p0 = [x + Math.cos(a0) * radius, y, z + Math.sin(a0) * radius];
-    const p1 = [x + Math.cos(a1) * radius, y, z + Math.sin(a1) * radius];
-    addSolidTri(data, apex, p0, p1, colors[i % colors.length], [x, y + height * 0.3, z]);
-  }
-}
 
 // A six-sided post.
 function addTrunk(data, x, y, z, radius, height) {
@@ -201,28 +73,6 @@ function addTrunk(data, x, y, z, radius, height) {
   }
 }
 
-function addPine(data, x, y, z, size, turn) {
-  addTrunk(data, x, y, z, 0.22 * size, 0.9 * size);
-  // Three stacked cones of needles.
-  const greens = [PALETTE.pine, PALETTE.pine2];
-  addCone(data, x, y + 0.6 * size, z, 1.25 * size, 1.5 * size, 7, greens, turn);
-  addCone(data, x, y + 1.4 * size, z, 0.95 * size, 1.3 * size, 7, greens, turn + 0.4);
-  addCone(data, x, y + 2.1 * size, z, 0.65 * size, 1.2 * size, 7, greens, turn + 0.8);
-}
-
-const ICO_T = (1 + Math.sqrt(5)) / 2;
-const ICO_POINTS = [
-  [-1, ICO_T, 0], [1, ICO_T, 0], [-1, -ICO_T, 0], [1, -ICO_T, 0],
-  [0, -1, ICO_T], [0, 1, ICO_T], [0, -1, -ICO_T], [0, 1, -ICO_T],
-  [ICO_T, 0, -1], [ICO_T, 0, 1], [-ICO_T, 0, -1], [-ICO_T, 0, 1],
-].map(normalize);
-const ICO_FACES = [
-  [0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11],
-  [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8],
-  [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9],
-  [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1],
-];
-
 // A lumpy blob: an icosahedron with its corners pushed in and out, stretched by `radii`,
 // centred at (0, cy, 0).
 function addBlob(data, radii, cy, jitter, colors, rnd) {
@@ -235,7 +85,7 @@ function addBlob(data, radii, cy, jitter, colors, rnd) {
 
 function pineMesh(rnd) {
   const data = [];
-  addPine(data, 0, 0, 0, 1, rnd() * Math.PI);
+  addPine(data, 0, 0, 0, 1, rnd() * Math.PI, PALETTE);
   return data;
 }
 
@@ -243,16 +93,6 @@ function treeMesh(rnd) {
   const data = [];
   addTrunk(data, 0, 0, 0, 0.25, 1.8);
   addBlob(data, [1.6, 1.3, 1.6], 2.9, 0.14, [PALETTE.leaf, PALETTE.leaf2], rnd);
-  return data;
-}
-
-function rockMesh(rnd) {
-  const data = [];
-  const points = ICO_POINTS.map((p) => {
-    const s = 0.78 + rnd() * 0.37;
-    return [p[0] * s, p[1] * s * 0.8 + 0.35, p[2] * s];
-  });
-  for (const [a, b, c] of ICO_FACES) addSolidTri(data, points[a], points[b], points[c], rnd() < 0.5 ? PALETTE.stone : PALETTE.stone2, [0, 0.35, 0]);
   return data;
 }
 
@@ -451,94 +291,11 @@ function groundColor(a, b, c, n, seed, lift, snowLine) {
   return twin ? PALETTE.slope : PALETTE.slope2;
 }
 
-// ── WebGL ──
+// ── State ──
 
-const VERTEX_SHADER = `
-  attribute vec3 aPos;
-  attribute vec3 aNormal;
-  attribute vec3 aColor;
-  uniform mat4 uViewProj;
-  uniform mat4 uModel;
-  uniform vec3 uEye;
-  uniform vec3 uSunDir;
-  uniform vec3 uSun;
-  uniform vec3 uAmbient;
-  uniform vec2 uFog;
-  uniform float uGlow;
-  varying vec3 vColor;
-  varying float vFog;
-  void main() {
-    vec4 world = uModel * vec4(aPos, 1.0);
-    vec3 n = normalize((uModel * vec4(aNormal, 0.0)).xyz);
-    vec3 light = uAmbient * (0.8 + 0.2 * n.y) + uSun * max(dot(n, uSunDir), 0.0);
-    vColor = mix(aColor * light, aColor, uGlow);
-    vFog = smoothstep(uFog.x, uFog.y, distance(world.xyz, uEye));
-    gl_Position = uViewProj * world;
-  }
-`;
-
-const FRAGMENT_SHADER = `
-  precision mediump float;
-  uniform vec3 uSky;
-  uniform float uAlpha;
-  varying vec3 vColor;
-  varying float vFog;
-  void main() {
-    gl_FragColor = vec4(mix(vColor, uSky, vFog), uAlpha);
-  }
-`;
-
-let gl = null;
-let program = null;
-let attribs = {};
-let uniforms = {};
 let carParts = null; // Each car's meshes by id, shared by every track.
 let world = null; // The current track's { tiles: [{ mesh, x, z }], peaks }.
 const worlds = new Map(); // Built worlds by track id, so switching back is instant.
-
-function setupGL() {
-  const compile = (type, source) => {
-    const shader = gl.createShader(type);
-    gl.shaderSource(shader, source);
-    gl.compileShader(shader);
-    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader));
-    return shader;
-  };
-  program = gl.createProgram();
-  gl.attachShader(program, compile(gl.VERTEX_SHADER, VERTEX_SHADER));
-  gl.attachShader(program, compile(gl.FRAGMENT_SHADER, FRAGMENT_SHADER));
-  gl.linkProgram(program);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
-  gl.useProgram(program);
-  for (const name of ['aPos', 'aNormal', 'aColor']) {
-    attribs[name] = gl.getAttribLocation(program, name);
-    gl.enableVertexAttribArray(attribs[name]);
-  }
-  for (const name of ['uViewProj', 'uModel', 'uEye', 'uSunDir', 'uSun', 'uAmbient', 'uFog', 'uGlow', 'uSky', 'uAlpha']) {
-    uniforms[name] = gl.getUniformLocation(program, name);
-  }
-  gl.enable(gl.DEPTH_TEST);
-  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-  gl.uniform3fv(uniforms.uSunDir, SUN_DIR);
-}
-
-function upload(data) {
-  const buffer = gl.createBuffer();
-  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW);
-  return { buffer, count: data.length / 9 };
-}
-
-function drawMesh(mesh, model, { glow = 0, alpha = 1 } = {}) {
-  gl.bindBuffer(gl.ARRAY_BUFFER, mesh.buffer);
-  gl.vertexAttribPointer(attribs.aPos, 3, gl.FLOAT, false, 36, 0);
-  gl.vertexAttribPointer(attribs.aNormal, 3, gl.FLOAT, false, 36, 12);
-  gl.vertexAttribPointer(attribs.aColor, 3, gl.FLOAT, false, 36, 24);
-  gl.uniformMatrix4fv(uniforms.uModel, false, model);
-  gl.uniform1f(uniforms.uGlow, glow);
-  gl.uniform1f(uniforms.uAlpha, alpha);
-  gl.drawArrays(gl.TRIANGLES, 0, mesh.count);
-}
 
 // ── Stonework ──
 
@@ -688,7 +445,7 @@ function buildWorld(track) {
       const d = g.dist[iz * g.nx + ix];
       if (d > 40 && d < 180 && hash(ix, iz, 6) < 0.05) {
         const px = p00[0] + (hash(ix, iz, 7) - 0.5) * 6, pz = p00[2] + (hash(ix, iz, 8) - 0.5) * 6;
-        addPine(tileFor(px, pz), px, groundY(track, px, pz) - 0.25, pz, 1.4 + hash(ix, iz, 9) * 1.2, hash(ix, iz, 10) * Math.PI);
+        addPine(tileFor(px, pz), px, groundY(track, px, pz) - 0.25, pz, 1.4 + hash(ix, iz, 9) * 1.2, hash(ix, iz, 10) * Math.PI, PALETTE);
       }
     }
   }
@@ -746,7 +503,7 @@ function buildWorld(track) {
   const models = {
     pine: [pineMesh(rnd), pineMesh(rnd), pineMesh(rnd)],
     tree: [treeMesh(rnd), treeMesh(rnd), treeMesh(rnd)],
-    rock: [rockMesh(rnd), rockMesh(rnd), rockMesh(rnd)],
+    rock: [rockMesh(rnd, PALETTE), rockMesh(rnd, PALETTE), rockMesh(rnd, PALETTE)],
     bush: [bushMesh(rnd), bushMesh(rnd), bushMesh(rnd)],
     sign: [signMesh()],
     chevron: [chevronMesh(1), chevronMesh(-1)],
@@ -768,10 +525,8 @@ function buildWorld(track) {
 
 // Sets up WebGL and the car. Returns false when the browser has no WebGL.
 function initRenderer(canvas) {
-  gl = canvas.getContext('webgl', { antialias: true });
-  if (!gl) return false;
+  if (!initGL(canvas)) return false;
   try {
-    setupGL();
     carParts = {};
     for (const id of Object.keys(CAR_LOOKS)) {
       const parts = carMeshes(id);
@@ -803,9 +558,6 @@ function renderScene(view) {
   if (!gl || !world) return;
   const sky = view.dark ? SKIES.dark : SKIES.light;
   const canvas = gl.canvas;
-  gl.viewport(0, 0, canvas.width, canvas.height);
-  gl.clearColor(sky.sky[0], sky.sky[1], sky.sky[2], 1);
-  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
 
   // The chase camera trails behind and above, pulling back and widening with speed.
   const c = view.car;
@@ -824,13 +576,7 @@ function renderScene(view) {
   const aspect = canvas.width / canvas.height;
   const camera = lookAt(eye, target);
   const proj = perspective(fovY, aspect, 0.5, 360);
-  gl.uniform3fv(uniforms.uEye, eye);
-  gl.uniform3fv(uniforms.uSun, sky.sun);
-  gl.uniform3fv(uniforms.uAmbient, sky.ambient);
-  gl.uniform3fv(uniforms.uSky, sky.sky);
-
-  gl.uniformMatrix4fv(uniforms.uViewProj, false, multiply(proj, camera));
-  gl.uniform2fv(uniforms.uFog, sky.fog);
+  beginFrame(sky, eye, multiply(proj, camera));
 
   const still = place(0, 0, 0);
   const cullRange = sky.fog[1] + FOG_END_MARGIN;
@@ -866,9 +612,5 @@ function renderScene(view) {
   for (const [sx, lz] of [[-1, -1.2], [1, -1.2], [-1, 1.2], [1, 1.2]]) {
     drawMesh(parts.wheel, multiply(chassis, place(sx * halfTrack, radius, lz, lz < 0 ? front : 0)));
   }
-  gl.enable(gl.BLEND);
-  gl.depthMask(false);
-  drawMesh(parts.shadow, place(c.x, y + 0.09, c.z, yaw, roadPitch), { alpha: 0.22 });
-  gl.depthMask(true);
-  gl.disable(gl.BLEND);
+  drawSeeThrough(parts.shadow, place(c.x, y + 0.09, c.z, yaw, roadPitch), 0.22);
 }

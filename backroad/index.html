@@ -629,6 +629,12 @@
 
   <!-- The tracks and the game's own code: classic scripts, so the page also works opened from disk.
        The picker lists the tracks in the order they're loaded here. -->
+  <script src="../engine/core/loop.js"></script>
+  <script src="../engine/core/page.js"></script>
+  <script src="../engine/core/input.js"></script>
+  <script src="../engine/3d/math.js"></script>
+  <script src="../engine/3d/shapes.js"></script>
+  <script src="../engine/3d/gl.js"></script>
   <script src="tracks/pine-hollow.js"></script>
   <script src="tracks/kestrel-pass.js"></script>
   <script src="track.js"></script>
@@ -730,23 +736,15 @@
     };
 
     const canvas = document.getElementById('view');
-    const overlay = document.getElementById('overlay');
-    const overlayTitle = document.getElementById('overlay-title');
-    const overlayText = document.getElementById('overlay-text');
-    const overlayButton = document.getElementById('overlay-button');
     const timeEl = document.getElementById('time');
     const bestEl = document.getElementById('best');
     const bestStat = document.getElementById('best-stat');
-    const pauseButton = document.getElementById('pause');
-    const newGameButton = document.getElementById('new-game');
     const hudTime = document.getElementById('hud-time');
     const hudSplit = document.getElementById('hud-split');
     const hudCount = document.getElementById('hud-count');
     const hudWrong = document.getElementById('hud-wrong');
     const hudSpeed = document.getElementById('hud-speed');
     const fadeEl = document.getElementById('fade');
-    const touchScreen = matchMedia('(pointer: coarse)');
-    const darkScheme = matchMedia('(prefers-color-scheme: dark)');
     const trackNameEl = document.getElementById('track-name');
     const trackInfoEl = document.getElementById('track-info');
     const carNameEl = document.getElementById('car-name');
@@ -794,12 +792,9 @@
     let popupUntil = 0;
     let sky = false; // Dark mode?
     let endedAt = 0;
-    let frameId = 0;
-    let lastTime = 0;
     let shownHud = {}; // What the HUD last wrote, so it only touches the page when something changes.
 
-    // Controls held down, by where each comes from ('key:ArrowLeft', 'pad:3', …).
-    const held = { left: new Set(), right: new Set(), gas: new Set(), brake: new Set() };
+    const held = createHeld(['left', 'right', 'gas', 'brake']);
 
     // 1:42.37 from milliseconds.
     function formatTime(ms) {
@@ -839,7 +834,7 @@
     // ── Game rules ──
 
     function newRun() {
-      stopLoop();
+      loop.stop();
       const i = trackIndex(track, START_S);
       car = newCar(track.xs[i], track.zs[i], track.hs[i], CARS[carNo].spec);
       near = trackNearest(track, car.x, car.z, i);
@@ -869,7 +864,7 @@
     function start() {
       if (!hasGL || state !== 'ready') return;
       setState('running');
-      startLoop();
+      loop.start();
       backroadAudio.play('beep'); // For "3"; update() sounds the rest of the countdown.
       backroadAudio.startMusic();
     }
@@ -1063,7 +1058,7 @@
     }
 
     function release(source) {
-      for (const set of Object.values(held)) set.delete(source);
+      releaseHeld(held, source);
     }
 
     // Space, P, the overlay button and the touch strip's middle button: start, pause, resume or drive again.
@@ -1090,12 +1085,12 @@
     function resume() {
       if (!hasGL || state !== 'paused') return;
       setState('running');
-      startLoop();
+      loop.start();
     }
 
     function pause() {
       if (state !== 'running') return;
-      stopLoop();
+      loop.stop();
       setState('paused');
       render();
       updateHud();
@@ -1133,29 +1128,15 @@
       setSoundPrefs(soundPrefs.music, !soundPrefs.sounds);
     }
 
-    function startLoop() {
-      if (frameId) return;
-      lastTime = 0;
-      frameId = requestAnimationFrame(frame);
-    }
-
-    function stopLoop() {
-      cancelAnimationFrame(frameId);
-      frameId = 0;
-    }
-
-    function frame(time) {
-      // Capped, so a slow frame doesn't skip the car through a tree.
-      const dt = lastTime ? Math.min((time - lastTime) / 1000, 0.05) : 0;
-      lastTime = time;
-      for (let left = dt; left > 0 && (state === 'running' || state === 'over'); left -= SIM_STEP) update(Math.min(left, SIM_STEP));
+    const loop = createLoop((dt) => {
+      fixedSteps(dt, SIM_STEP, () => state === 'running' || state === 'over', update);
       render();
       updateHud();
       soundFrame();
       // After the finish the car brakes to a stop, then the loop rests.
       const moving = state === 'over' && Math.hypot(car.u, car.v) >= 0.1;
-      frameId = state === 'running' || moving ? requestAnimationFrame(frame) : 0;
-    }
+      return state === 'running' || moving;
+    }, 0.05); // Capped, so a slow frame doesn't skip the car through a tree.
 
     // Tells the engine, tyre and grass voices what the car is doing.
     function soundFrame() {
@@ -1175,10 +1156,7 @@
 
     function setState(next) {
       state = next;
-      document.body.dataset.state = next;
-      overlay.hidden = next === 'running';
-      pauseButton.disabled = next === 'ready' || next === 'over';
-      pauseButton.textContent = next === 'paused' ? 'Resume' : 'Pause';
+      showState(next);
       backroadAudio.setGameState(next);
       if (next !== 'running') backroadAudio.engineOff();
       updatePicker();
@@ -1192,12 +1170,6 @@
       } else if (next === 'paused') {
         showMessage('Paused', touchScreen.matches ? 'Tap Resume or Gas to carry on.' : 'Press Space or ↑ to carry on, Enter to restart.', 'Resume');
       }
-    }
-
-    function showMessage(title, text, button) {
-      overlayTitle.textContent = title;
-      overlayText.textContent = text;
-      overlayButton.textContent = button;
     }
 
     function updatePicker() {
@@ -1276,12 +1248,8 @@
 
     // ── Drawing ──
 
-    // Sizes the canvas to the screen's pixels (up to 2 per CSS pixel, to spare phones).
     function fitView() {
-      const ratio = Math.min(devicePixelRatio || 1, 2);
-      const box = canvas.getBoundingClientRect();
-      canvas.width = Math.round(box.width * ratio);
-      canvas.height = Math.round(box.height * ratio);
+      fitCanvas(canvas);
       render();
     }
 
@@ -1309,75 +1277,49 @@
       addEventListener(type, () => backroadAudio.unlock(), true);
     }
 
-    addEventListener('keydown', (e) => {
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
-      const kind = KEY_HOLDS[e.code];
-      if (kind) {
-        e.preventDefault();
-        if (!e.repeat) hold(kind, `key:${e.code}`);
-        return;
-      }
-      if (e.repeat) return;
-      // Space and Enter on a focused button or link press that instead.
-      const onControl = e.target instanceof Element && e.target.closest('button, a');
-      if (e.code === 'Space' || e.code === 'KeyP') {
-        if (onControl && e.code === 'Space') return;
-        e.preventDefault();
-        primaryAction();
-      } else if (e.code === 'Enter' || e.code === 'NumpadEnter') {
-        if (onControl || state === 'running') return;
-        e.preventDefault();
-        enterAction();
-      } else if (e.code === 'KeyR') {
-        beginReset();
-      } else if (e.code === 'Escape') {
-        pause();
-      } else if (e.code === 'KeyT') {
-        selectTrack(trackNo + 1);
-      } else if (e.code === 'KeyC') {
-        selectCar(carNo + 1);
-      } else if (e.code === 'KeyM') {
-        toggleMaster();
-      }
+    bindKeys({
+      direction(e) {
+        const kind = KEY_HOLDS[e.code];
+        if (kind && !e.repeat) hold(kind, `key:${e.code}`);
+        return !!kind;
+      },
+      primary: primaryAction,
+      enter: enterAction,
+      running: () => state === 'running',
+      pause,
+      other: {
+        KeyR: beginReset,
+        KeyT: () => selectTrack(trackNo + 1),
+        KeyC: () => selectCar(carNo + 1),
+        KeyM: toggleMaster,
+      },
     });
 
     addEventListener('keyup', (e) => release(`key:${e.code}`));
 
     // The touch strip: hold ◀ ▶ Brake or Gas (each finger on its own button, so several work at once);
     // the middle buttons start, pause and put the car back.
-    for (const button of document.querySelectorAll('.drive-pad button')) {
-      const kind = button.dataset.hold;
-      const action = button.dataset.action;
-      button.addEventListener('pointerdown', (e) => {
-        e.preventDefault();
+    bindPad(document.querySelectorAll('.drive-pad button'), {
+      down(button, e) {
+        const kind = button.dataset.hold;
         if (kind) {
           button.setPointerCapture(e.pointerId);
           hold(kind, `pad:${e.pointerId}`);
-        } else if (action === 'primary') {
+        } else if (button.dataset.action === 'primary') {
           primaryAction();
         } else {
           beginReset();
         }
-      });
-      for (const type of ['pointerup', 'pointercancel']) {
-        button.addEventListener(type, (e) => release(`pad:${e.pointerId}`));
-      }
-      // Enter or Space on a focused middle button: a click that no pointer made.
-      button.addEventListener('click', (e) => {
-        if (kind || e.detail !== 0) return;
-        if (action === 'primary') primaryAction();
+      },
+      up: (e) => release(`pad:${e.pointerId}`),
+      click(button) {
+        if (button.dataset.hold) return;
+        if (button.dataset.action === 'primary') primaryAction();
         else beginReset();
-      });
-    }
-
-    // Clicking a button doesn't focus it, so Space keeps controlling the game afterwards.
-    document.addEventListener('mousedown', (e) => {
-      if (e.target instanceof Element && e.target.closest('button')) e.preventDefault();
+      },
     });
 
-    overlayButton.addEventListener('click', primaryAction);
-    pauseButton.addEventListener('click', () => (state === 'running' ? pause() : resume()));
-    newGameButton.addEventListener('click', newRun);
+    bindButtons({ primary: primaryAction, running: () => state === 'running', pause, resume, newGame: newRun });
     document.getElementById('track-prev').addEventListener('click', () => selectTrack(trackNo - 1));
     document.getElementById('track-next').addEventListener('click', () => selectTrack(trackNo + 1));
     document.getElementById('car-prev').addEventListener('click', () => selectCar(carNo - 1));
@@ -1387,19 +1329,12 @@
     sfxButton.addEventListener('click', toggleSounds);
 
     // Pause when the player looks away, and forget keys that were held then.
-    function lookAway() {
-      for (const set of Object.values(held)) set.clear();
+    watchAway(() => {
+      clearHeld(held);
       backroadAudio.setAway(true);
       backroadAudio.engineOff();
       pause();
-    }
-
-    document.addEventListener('visibilitychange', () => {
-      if (document.hidden) lookAway();
-      else backroadAudio.setAway(false);
-    });
-    addEventListener('blur', lookAway);
-    addEventListener('focus', () => backroadAudio.setAway(false));
+    }, () => backroadAudio.setAway(false));
 
     darkScheme.addEventListener('change', () => {
       readSky();

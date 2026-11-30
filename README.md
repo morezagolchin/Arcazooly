@@ -5,6 +5,7 @@ The look follows chessooly: same palette, boxes and patterned background, in lig
 
 ```
 index.html          home page: the list of games
+engine/             the mini engine the games share (see below)
 snake/index.html    Snake
 glider/index.html   Glider: a low-poly 3D flier, drawn with plain WebGL
 backroad/           Backroad: a low-poly 3D time trial, split into several scripts
@@ -16,19 +17,42 @@ backroad/           Backroad: a low-poly 3D time trial, split into several scrip
   tracks/           one data file per track (pine-hollow.js, kestrel-pass.js)
 ```
 
+## The engine
+
+What games share lives in `engine/`, as classic scripts that define globals. The 2D helpers are only used by Snake so
+far, and some box shapes only by Backroad: they're there for the next game. Rules, physics, tracks,
+cameras and models stay in the game's own folder.
+
+| Folder | Loaded by | What it has |
+|---|---|---|
+| `engine/core/loop.js` | every game | `createLoop(tick, maxDt)`, `fixedSteps` |
+| `engine/core/page.js` | every game | the page's common elements, `showState`, `showMessage`, `showScore` |
+| `engine/core/input.js` | every game | `bindKeys`, `bindButtons`, `bindPad`, `createHeld`, `watchAway` |
+| `engine/2d/canvas.js` | 2D games | `themeColors`, `fitGridCanvas`, `circle`, `roundRect` |
+| `engine/3d/math.js` | 3D games | vectors, matrices, `place`, `hash` |
+| `engine/3d/shapes.js` | 3D games | `hex`, triangles, quads, boxes, cones, pines, rocks |
+| `engine/3d/gl.js` | 3D games | `initGL`, `upload`, `drawMesh`, `drawSeeThrough`, `beginFrame`, `fitCanvas` |
+
+Load them with `<script src="../engine/…">` before the game's scripts: `core` first, then `2d` or `3d` (in the order
+above). Don't reuse an engine function's name in a game: scripts share one global scope. A change to the engine
+can affect every game, so run all the checks after one.
+
 Open `index.html` in a browser, or serve the folder with any static server (for example `python3 -m http.server`).
 
 ## Adding a game
 
-1. Copy `snake/index.html` to `<game>/index.html`.
+1. Copy `snake/index.html` (2D) or `glider/index.html` (3D) to `<game>/index.html`. Keep its `engine/` script tags;
+   from the Snake page, a 3D game swaps `engine/2d/canvas.js` for the three `engine/3d` files.
 2. Keep the two blocks marked **arcazooly shared style** and **arcazooly shared script** exactly as they are.
    They hold the palette, top bar, boxes, buttons, background pattern and the `bestScore` helper.
-3. Replace everything after the `── Snake ──` markers (in the `<style>` and the `<script>`) and the page's `<main>` with the new game.
+3. Replace everything after the game's own markers (such as `── Snake ──`, in the `<style>` and the `<script>`) and the page's `<main>` with the new game.
    Keep the top bar with the `← All games` link.
+   `engine/core` expects the elements with ids `overlay`, `overlay-title`, `overlay-text`, `overlay-button`, `pause`
+   and `new-game`, plus `score`, `best` and `best-stat` if you use `showScore`, so keep those.
 4. Set `const GAME = '<game>'` and save high scores with `bestScore.get(GAME)` / `bestScore.set(GAME, score)`.
    They're stored in localStorage as `arcazooly:<game>:best`.
 5. A bigger game may split into several classic `<script src>` files inside its folder (scripts, level or track data).
-   No ES modules and no `fetch`, so the page still opens straight from disk. The one inline script keeps the shared block and `const GAME`.
+   No ES modules and no `fetch`, so the page still opens straight from disk. The inline script with the shared block also keeps `const GAME`.
 6. Add a card for it to the list in `index.html`, with `data-best="<game>"` so its best score shows there.
 
 Useful pieces already in the shared style: `.box` (a bordered panel), `.panel` (padding), `.label` (small uppercase heading),

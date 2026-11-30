@@ -386,6 +386,12 @@
 
   <site-footer source="https://github.com/morezagolchin/Arcazooly" ai></site-footer>
 
+  <!-- The shared engine: classic scripts, so the page also works opened from disk. -->
+  <script src="../engine/core/loop.js"></script>
+  <script src="../engine/core/page.js"></script>
+  <script src="../engine/core/input.js"></script>
+  <script src="../engine/2d/canvas.js"></script>
+
   <script>
     // ── arcazooly shared script ───────────────────────────────────────────
     // Keep this block the same in every page; page scripts go after it.
@@ -482,16 +488,6 @@
     const canvas = document.getElementById('board');
     const ctx = canvas.getContext('2d');
     const boardArea = document.getElementById('board-area');
-    const overlay = document.getElementById('overlay');
-    const overlayTitle = document.getElementById('overlay-title');
-    const overlayText = document.getElementById('overlay-text');
-    const overlayButton = document.getElementById('overlay-button');
-    const scoreEl = document.getElementById('score');
-    const bestEl = document.getElementById('best');
-    const bestStat = document.getElementById('best-stat');
-    const pauseButton = document.getElementById('pause');
-    const newGameButton = document.getElementById('new-game');
-    const touchScreen = matchMedia('(pointer: coarse)');
 
     // 'ready' (before the first move), 'running', 'paused' or 'over'.
     let state = 'ready';
@@ -505,15 +501,13 @@
     let interval = START_INTERVAL;
     let crashed = false;
     let endedAt = 0;
-    let frameId = 0;
-    let lastTime = 0;
     let elapsed = 0;
-    const colors = {};
+    let colors = {};
 
     // ── Game rules ──
 
     function newGame() {
-      stopLoop();
+      loop.stop();
       // Low on the board, below the start message.
       const y = SIZE - 6;
       snake = [{ x: 6, y }, { x: 5, y }, { x: 4, y }];
@@ -573,7 +567,7 @@
     }
 
     function gameOver(won) {
-      stopLoop();
+      loop.stop();
       crashed = !won;
       endedAt = performance.now();
       setState('over');
@@ -610,26 +604,19 @@
     function run() {
       if (state === 'running' || state === 'over') return;
       setState('running');
-      lastTime = 0;
-      frameId = requestAnimationFrame(frame);
+      loop.start();
     }
 
     function pause() {
       if (state !== 'running') return;
-      stopLoop();
+      loop.stop();
       setState('paused');
     }
 
-    function stopLoop() {
-      cancelAnimationFrame(frameId);
-      frameId = 0;
-    }
-
     // Steps the game every `interval` ms, whatever the screen's refresh rate.
-    function frame(time) {
-      // Capped, so a slow frame costs a step or two instead of a sudden jump.
-      if (lastTime) elapsed += Math.min(time - lastTime, 250);
-      lastTime = time;
+    // A slow frame is capped, so it costs a step or two instead of a sudden jump.
+    const loop = createLoop((dt) => {
+      elapsed += dt * 1000;
       let moved = false;
       while (elapsed >= interval && state === 'running') {
         elapsed -= interval;
@@ -637,17 +624,14 @@
         moved = true;
       }
       if (moved) draw();
-      if (state === 'running') frameId = requestAnimationFrame(frame);
-    }
+      return state === 'running';
+    }, 0.25);
 
     // ── Page ──
 
     function setState(next) {
       state = next;
-      document.body.dataset.state = next;
-      overlay.hidden = next === 'running';
-      pauseButton.disabled = next === 'ready' || next === 'over';
-      pauseButton.textContent = next === 'paused' ? 'Resume' : 'Pause';
+      showState(next);
       if (next === 'ready') {
         const how = touchScreen.matches ? 'Swipe on the board or use the pad' : 'Press an arrow key or W A S D';
         showMessage('Snake', `${how} to start.`, 'Start');
@@ -657,34 +641,18 @@
       }
     }
 
-    function showMessage(title, text, button) {
-      overlayTitle.textContent = title;
-      overlayText.textContent = text;
-      overlayButton.textContent = button;
-    }
-
     function updateScore() {
-      scoreEl.textContent = score;
-      bestEl.textContent = best;
-      bestStat.classList.toggle('is-new', score > bestAtStart);
+      showScore(score, best, score > bestAtStart);
     }
 
     // ── Drawing ──
 
     function readColors() {
-      const style = getComputedStyle(document.documentElement);
-      for (const name of ['board-a', 'board-b', 'snake', 'snake-head', 'food', 'eye', 'pupil']) {
-        colors[name] = style.getPropertyValue(`--${name}`).trim();
-      }
+      colors = themeColors(['board-a', 'board-b', 'snake', 'snake-head', 'food', 'eye', 'pupil']);
     }
 
-    // Sizes the canvas to whole device pixels per cell, so the squares stay sharp.
     function fitBoard() {
-      canvas.style.width = canvas.style.height = '';
-      const ratio = devicePixelRatio || 1;
-      const cell = Math.max(4, Math.floor((canvas.getBoundingClientRect().width * ratio) / SIZE));
-      canvas.width = canvas.height = cell * SIZE;
-      canvas.style.width = canvas.style.height = `${canvas.width / ratio}px`;
+      fitGridCanvas(canvas, SIZE);
       draw();
     }
 
@@ -710,7 +678,7 @@
       for (let i = snake.length - 1; i > 0; i--) {
         const p = snake[i];
         const q = snake[i - 1];
-        roundRect(p.x * cell + inset, p.y * cell + inset, side, side, radius);
+        roundRect(ctx, p.x * cell + inset, p.y * cell + inset, side, side, radius);
         const x = Math.min(p.x, q.x) * cell + (p.x === q.x ? inset : cell / 2);
         const y = Math.min(p.y, q.y) * cell + (p.y === q.y ? inset : cell / 2);
         ctx.fillRect(x, y, p.x === q.x ? side : cell, p.y === q.y ? side : cell);
@@ -719,7 +687,7 @@
       // Head, which turns red when it crashes.
       const head = snake[0];
       ctx.fillStyle = crashed ? colors.food : colors['snake-head'];
-      roundRect(head.x * cell + inset, head.y * cell + inset, side, side, radius);
+      roundRect(ctx, head.x * cell + inset, head.y * cell + inset, side, side, radius);
 
       // Eyes, looking the way it's going.
       const cx = (head.x + 0.5) * cell;
@@ -727,63 +695,32 @@
       for (const s of [-1, 1]) {
         const ex = cx + dir.x * cell * 0.12 - dir.y * s * cell * 0.2;
         const ey = cy + dir.y * cell * 0.12 + dir.x * s * cell * 0.2;
-        circle(ex, ey, cell * 0.12, colors.eye);
-        circle(ex + dir.x * cell * 0.04, ey + dir.y * cell * 0.04, cell * 0.06, colors.pupil);
+        circle(ctx, ex, ey, cell * 0.12, colors.eye);
+        circle(ctx, ex + dir.x * cell * 0.04, ey + dir.y * cell * 0.04, cell * 0.06, colors.pupil);
       }
     }
 
     function drawApple(p, cell) {
       const cx = (p.x + 0.5) * cell;
       const cy = (p.y + 0.55) * cell;
-      circle(cx, cy, cell * 0.32, colors.food);
+      circle(ctx, cx, cy, cell * 0.32, colors.food);
       ctx.fillStyle = colors.snake;
       ctx.beginPath();
       ctx.ellipse(cx + cell * 0.1, cy - cell * 0.34, cell * 0.13, cell * 0.065, -Math.PI / 5, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    function circle(x, y, r, color) {
-      ctx.fillStyle = color;
-      ctx.beginPath();
-      ctx.arc(x, y, r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    function roundRect(x, y, w, h, r) {
-      ctx.beginPath();
-      ctx.moveTo(x + r, y);
-      ctx.arcTo(x + w, y, x + w, y + h, r);
-      ctx.arcTo(x + w, y + h, x, y + h, r);
-      ctx.arcTo(x, y + h, x, y, r);
-      ctx.arcTo(x, y, x + w, y, r);
-      ctx.closePath();
-      ctx.fill();
-    }
-
     // ── Input ──
 
-    addEventListener('keydown', (e) => {
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
-      const name = KEY_DIRS[e.code];
-      if (name) {
-        e.preventDefault();
-        steer(name);
-        return;
-      }
-      if (e.repeat) return;
-      // Space and Enter on a focused button or link press that instead.
-      const onControl = e.target instanceof Element && e.target.closest('button, a');
-      if (e.code === 'Space' || e.code === 'KeyP') {
-        if (onControl && e.code === 'Space') return;
-        e.preventDefault();
-        primaryAction();
-      } else if (e.code === 'Enter' || e.code === 'NumpadEnter') {
-        if (onControl || state === 'running') return;
-        e.preventDefault();
-        primaryAction();
-      } else if (e.code === 'Escape') {
-        pause();
-      }
+    bindKeys({
+      direction(e) {
+        const name = KEY_DIRS[e.code];
+        if (name) steer(name);
+        return !!name;
+      },
+      primary: primaryAction,
+      running: () => state === 'running',
+      pause,
     });
 
     // Swipes on the board: every 20px of movement in one touch counts as a turn,
@@ -812,35 +749,15 @@
       });
     }
 
-    // The pad reacts on touch-down, without waiting for the finger to lift.
-    for (const button of document.querySelectorAll('.dpad button')) {
-      const press = () => (button.dataset.dir ? steer(button.dataset.dir) : primaryAction());
-      button.addEventListener('pointerdown', (e) => {
-        e.preventDefault();
-        press();
-      });
-      // Enter or Space on a focused pad button: a click that no pointer made.
-      button.addEventListener('click', (e) => {
-        if (e.detail === 0) press();
-      });
-    }
+    const press = (button) => (button.dataset.dir ? steer(button.dataset.dir) : primaryAction());
+    bindPad(document.querySelectorAll('.dpad button'), { down: press, click: press });
 
-    // Clicking a button doesn't focus it, so Space keeps controlling the game afterwards.
-    document.addEventListener('mousedown', (e) => {
-      if (e.target instanceof Element && e.target.closest('button')) e.preventDefault();
-    });
-
-    overlayButton.addEventListener('click', primaryAction);
-    pauseButton.addEventListener('click', () => (state === 'running' ? pause() : run()));
-    newGameButton.addEventListener('click', newGame);
+    bindButtons({ primary: primaryAction, running: () => state === 'running', pause, resume: run, newGame });
 
     // Pause when the player looks away.
-    document.addEventListener('visibilitychange', () => {
-      if (document.hidden) pause();
-    });
-    addEventListener('blur', pause);
+    watchAway(pause);
 
-    matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+    darkScheme.addEventListener('change', () => {
       readColors();
       draw();
     });

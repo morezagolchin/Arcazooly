@@ -7,6 +7,7 @@ sibling checkout `../morezagolchin.github.io`.
 
 ```
 index.html              home page: one card per game
+engine/                 shared mini engine: core/ (all games), 2d/, 3d/ (see README.md)
 snake/index.html        Snake (Canvas 2D), the reference page skeleton
 glider/index.html       Glider (low-poly 3D in plain WebGL)
 .claude/agents/         the subagents below
@@ -25,6 +26,8 @@ glider/index.html       Glider (low-poly 3D in plain WebGL)
   shared engine). Everything it loads lives in the repo: no CDNs or external assets, no build
   step, and 3D is plain WebGL. Pages should still work opened straight from disk, so prefer
   classic `<script src>` files over ES modules or `fetch()`.
+- Code that games share, or general 2D and 3D drawing helpers, goes in `engine/`; a game's rules,
+  physics, levels, cameras and models stay in its folder. Use the engine's loop, page and input helpers instead of writing them again.
 - Every game has `const GAME = '<game>'`, saves its best score only through
   `bestScore.get/set`, and has a home-page card with `data-best="<game>"`.
 - Every game works with keyboard and mouse and on touch phones, in light and dark mode, and
@@ -45,14 +48,17 @@ glider/index.html       Glider (low-poly 3D in plain WebGL)
 .claude/scripts/shot.py backroad/index.html /tmp/l.png --eval .claude/scripts/laps.js   # Backroad lap times
 .claude/scripts/walls.js                                   # Backroad collision sweep (Kestrel Pass)
 .claude/scripts/shot.py glider/index.html /tmp/f.png --eval .claude/scripts/flight.js  # Glider flights and controls
+.claude/scripts/shot.py snake/index.html /tmp/c.png --eval .claude/scripts/controls.js  # controls and loop
 .claude/scripts/refs.py save                               # reference screenshots, before a refactor
 .claude/scripts/refs.py compare                            # after it: fails on any changed pixel
 ```
 
 Run `laps.js` after any change under `backroad/`, and `walls.js` after a change to its
-`track.js`, `car.js` or a track file. Run `flight.js` after any change to Glider. For a change that
-should not alter how anything looks, run `refs.py save` before it and `refs.py compare` after. When a test script will be useful again, save it in
-`.claude/scripts/` instead of leaving it in a temporary folder.
+`track.js`, `car.js` or a track file. Run `flight.js` after any change to Glider, and `controls.js`
+on a game after changing its input or loop. After a change under `engine/`, run all of these on
+every game. For a change that should not alter how anything looks, run `refs.py save` before it and
+`refs.py compare` after. When a test script will be useful again, save it in `.claude/scripts/`
+instead of leaving it in a temporary folder.
 
 Headless Firefox doesn't paint WebGL canvases into screenshots. `shot.py` gets around this by
 swapping each canvas for an image of its pixels, so always use it rather than calling Firefox

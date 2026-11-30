@@ -49,7 +49,7 @@ SCENES = {
     "glider-flying": ("glider/index.html", GLIDER + "G.start(); G.steer(1); G.step(0.25); G.steer(0); G.step(0.6); G.pause();" + HIDE_OVERLAY),
     "glider-crashed": ("glider/index.html", GLIDER + "G.start(); G.step(12);"),
     "snake-ready": ("snake/index.html", "newGame();"),
-    "snake-playing": ("snake/index.html", "newGame(); run(); stopLoop(); for (let i = 0; i < 5; i++) step(); draw();" + HIDE_OVERLAY),
+    "snake-playing": ("snake/index.html", "newGame(); run(); loop.stop(); for (let i = 0; i < 5; i++) step(); draw();" + HIDE_OVERLAY),
 }
 VARIANTS = {"light": [], "dark": ["--dark"], "phone": ["--size", "390x844"]}
 
