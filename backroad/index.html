@@ -1,0 +1,1125 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="light dark" />
+  <meta name="theme-color" content="#E7E6E7" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#333138" media="(prefers-color-scheme: dark)" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23333138'/%3E%3Crect x='4' y='4' width='24' height='24' rx='3' fill='%23F7F7F7'/%3E%3Cpath fill='%2366646A' d='M4 20h12v4H4zm8-8h4v8h-4zm4 0h8v4h-8z'/%3E%3Cpath fill='%23F9D939' d='M20 20h4v4h-4z'/%3E%3C/svg%3E" />
+  <title>Backroad · arcazooly</title>
+  <link rel="stylesheet" href="/theme.css" />
+  <script src="/ui-tabs.js" defer></script>
+  <script src="/site-footer.js" defer></script>
+  <style>
+    /* ── arcazooly shared style ─────────────────────────────────────────────
+       Colours, fonts, spacing and the ui-* boxes, tabs, buttons and labels come
+       from morezagolchin.github.io's /theme.css (linked above); anything here
+       overrides it. This block is what every arcazooly page adds on top: keep it
+       the same in every page; page styles go after it. */
+
+    :root {
+      --shell: 960px;
+    }
+
+    /* Background of arcade shapes (a .ui-pattern-bg), filled by the shared script. */
+    .pattern-bg {
+      font: 1.125rem/1.6 'Segoe UI Symbol', 'Apple Symbols', 'Noto Sans Symbols 2', 'DejaVu Sans', sans-serif;
+      letter-spacing: 0.45em;
+      /* Rows break between any two shapes (break-all alone doesn't, for these symbols). */
+      line-break: anywhere;
+    }
+
+    /* Wider than the window, so every row runs past the right edge and is cut off there. */
+    .pattern-bg > div {
+      width: calc(100% + 3em);
+    }
+
+    .topbar,
+    .shell {
+      position: relative;
+      z-index: 1;
+      width: min(var(--shell), 100% - 2 * var(--gap));
+      margin: 0 auto;
+    }
+
+    /* A tab track with the page name as the selected tab (and on game pages,
+       a "back" tab before it), then a line about the page. */
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.25rem 0.3rem;
+      margin-top: var(--gap);
+      margin-bottom: calc(var(--gap) / 2);
+      padding: var(--inset);
+    }
+
+    .topbar h1 {
+      font-size: 1.05rem;
+      font-weight: 700;
+      cursor: default;
+    }
+
+    /* Padded rather than spaced, so it keeps off the edge when it wraps below. */
+    .topbar .meta {
+      padding: 0 0.6rem;
+      color: var(--muted);
+      font-size: 0.95rem;
+      font-weight: 600;
+    }
+
+    .shell {
+      margin-bottom: var(--gap);
+    }
+
+    /* The footer (from the theme) sits half a --gap below the boxes. */
+    site-footer {
+      margin-top: calc(var(--gap) / -2);
+    }
+
+    .panel {
+      padding: var(--pad);
+    }
+
+    .hint {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    kbd {
+      display: inline-block;
+      min-width: 1.7em;
+      padding: 0 0.35rem;
+      background: var(--control);
+      border: 1px solid var(--border);
+      border-bottom-width: 2px;
+      border-radius: 4px;
+      font: inherit;
+      font-size: 0.8rem;
+      font-weight: 600;
+      text-align: center;
+    }
+
+    /* Only with a touch screen / only with a mouse and keyboard. */
+    @media not all and (pointer: coarse) {
+      .touch-only {
+        display: none !important;
+      }
+    }
+
+    @media (pointer: coarse) {
+      .key-only {
+        display: none !important;
+      }
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      a,
+      button {
+        transition: background-color 0.15s ease, color 0.15s ease;
+      }
+    }
+
+    /* ── Backroad ───────────────────────────────────────────────────────── */
+
+    .game {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--gap);
+    }
+
+    /* The view sits flush in its box, with the touch buttons right under it. */
+    .view-area {
+      position: relative;
+      flex-shrink: 0;
+      align-self: flex-start;
+      margin: 0 auto;
+      /* Holding a finger on the view or the buttons drives instead of scrolling the page. */
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+
+    .view-frame {
+      position: relative;
+    }
+
+    #view {
+      display: block;
+      width: min(100vw - 2 * var(--gap) - 2 * var(--border-width), (100vh - 13rem) * 4 / 3, 640px);
+      width: min(100vw - 2 * var(--gap) - 2 * var(--border-width), (100dvh - 13rem) * 4 / 3, 640px);
+      min-width: 240px;
+      height: auto;
+      aspect-ratio: 4 / 3;
+      /* Round the corners to fit inside the frame's border. */
+      border-radius: calc(var(--radius) - var(--border-width));
+    }
+
+    /* On a phone the touch strip needs room under the view. */
+    @media (pointer: coarse) {
+      #view {
+        width: min(100vw - 2 * var(--gap) - 2 * var(--border-width), (100vh - 19rem) * 4 / 3, 640px);
+        width: min(100vw - 2 * var(--gap) - 2 * var(--border-width), (100dvh - 19rem) * 4 / 3, 640px);
+      }
+    }
+
+    /* The time, split, countdown, warning and speed drawn over the view. */
+    .hud {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+
+    body[data-state='ready'] .hud {
+      display: none;
+    }
+
+    .hud [id] {
+      position: absolute;
+      padding: 0.15rem 0.5rem;
+      background: color-mix(in srgb, var(--surface) 82%, transparent);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: max(14px, 0.95rem);
+      line-height: 1.4;
+      white-space: nowrap;
+    }
+
+    .hud [id]:empty,
+    .hud [hidden] {
+      display: none;
+    }
+
+    #hud-time { top: 0.5rem; left: 0.5rem; }
+    #hud-speed { bottom: 0.5rem; right: 0.5rem; }
+    #hud-split { top: 0.5rem; left: 50%; transform: translateX(-50%); }
+
+    #hud-count {
+      top: 22%;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 0 1rem;
+      font-size: clamp(2.5rem, 12vw, 4.5rem);
+      line-height: 1.2;
+    }
+
+    #hud-wrong {
+      top: 42%;
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--iron);
+      border-color: var(--iron);
+      color: #fff;
+    }
+
+    .delta.ahead { color: #2f8a46; }
+    .delta.behind { color: var(--iron); }
+
+    @media (prefers-color-scheme: dark) {
+      .delta.ahead { color: #7fd38f; }
+      .delta.behind { color: #ff8f75; }
+    }
+
+    /* A dip to grey while the car is put back on the road. */
+    .fade {
+      position: absolute;
+      inset: 0;
+      background: #333138;
+      opacity: 0;
+      pointer-events: none;
+      border-radius: calc(var(--radius) - var(--border-width));
+    }
+
+    /* Start, pause and finish messages cover the view, high enough to leave the car in sight. */
+    .overlay {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: start center;
+      padding: 10% 1rem 1rem;
+      background: rgb(51 49 56 / 0.3); /* Graphite */
+      border-radius: calc(var(--radius) - var(--border-width));
+    }
+
+    .overlay[hidden] {
+      display: none;
+    }
+
+    .overlay-box {
+      max-width: 19rem;
+      padding: var(--pad);
+      background: var(--surface);
+      border: var(--section-border);
+      border-radius: var(--radius);
+      text-align: center;
+    }
+
+    .overlay-title {
+      margin: 0 0 0.25rem;
+      font-size: 1.35rem;
+      font-weight: 700;
+      line-height: 1.3;
+    }
+
+    .overlay-box .hint {
+      margin-bottom: 0.9rem;
+    }
+
+    /* The side panel stretches to the view's height (or below it, on a phone). */
+    .game-panel {
+      flex: 1 1 260px;
+      min-width: 0; /* Long values must not push the panel below the view. */
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+    }
+
+    .stats {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 0.5rem;
+    }
+
+    .stat {
+      min-width: 0;
+      margin: 0;
+      padding: 0.5rem 0.9rem;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+    }
+
+    .stat-value {
+      display: block;
+      font-size: clamp(1.25rem, 2.2vw, 1.6rem);
+      font-weight: 700;
+      line-height: 1.25;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Beating the best time while driving. */
+    .stat.is-new {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--on-accent);
+    }
+
+    .stat.is-new .ui-label {
+      color: inherit;
+      opacity: 0.75;
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+    }
+
+    .panel h2 {
+      margin-top: 0.25rem;
+    }
+
+    .keys {
+      display: flex;
+      flex-direction: column;
+      gap: 0.45rem;
+      margin: 0;
+      padding: 0;
+      color: var(--muted);
+      font-size: 0.9rem;
+      list-style: none;
+    }
+
+    .keys li {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.25rem 0.9rem;
+    }
+
+    .keys li > span {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.2rem;
+    }
+
+    /* Touch buttons under the view: steer on the left, brake and gas on the right. */
+    .drive-pad {
+      display: grid;
+      grid-template-columns: 1fr 1fr 3rem 1fr 1fr;
+      grid-auto-rows: 4rem;
+      gap: 0.35rem;
+      padding: 0.4rem;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    .drive-pad button {
+      display: grid;
+      place-items: center;
+      min-width: 0;
+      padding: 0;
+    }
+
+    .drive-mid {
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+    }
+
+    .drive-mid button {
+      flex: 1;
+    }
+
+    .drive-pad svg {
+      width: 1.1rem;
+      height: 1.1rem;
+      fill: currentColor;
+    }
+
+    .drive-pad [data-hold='left'] svg { transform: rotate(270deg); }
+    .drive-pad [data-hold='right'] svg { transform: rotate(90deg); }
+
+    body[data-state='running'] .icon-play,
+    body:not([data-state='running']) .icon-pause {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <div class="ui-pattern-bg pattern-bg" aria-hidden="true"></div>
+
+  <header class="topbar ui-box">
+    <nav class="ui-tabs" aria-label="arcazooly">
+      <a class="ui-tab" href="../index.html">← All games</a>
+      <h1 class="ui-tab" aria-current="page">Backroad</h1>
+    </nav>
+    <span class="meta">Beat the clock on a winding road</span>
+  </header>
+
+  <main class="shell game">
+    <section id="view-area" class="view-area ui-box">
+      <div class="view-frame">
+        <canvas id="view" width="640" height="480" role="img" aria-label="A small orange car driving down a winding country road"></canvas>
+        <div class="hud" aria-hidden="true">
+          <div id="hud-time">0:00.00</div>
+          <div id="hud-split"></div>
+          <div id="hud-count"></div>
+          <div id="hud-wrong" hidden>Wrong way</div>
+          <div id="hud-speed">0 <small>km/h</small></div>
+        </div>
+        <div id="fade" class="fade"></div>
+        <div id="overlay" class="overlay">
+          <div class="overlay-box" aria-live="polite">
+            <p id="overlay-title" class="overlay-title">Backroad</p>
+            <p id="overlay-text" class="hint"></p>
+            <button type="button" id="overlay-button" class="ui-button primary">Start</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="drive-pad touch-only" role="group" aria-label="Driving">
+        <button type="button" class="ui-button" data-hold="left" aria-label="Steer left"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M5 1.5 9.5 8.5h-9z" /></svg></button>
+        <button type="button" class="ui-button" data-hold="right" aria-label="Steer right"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M5 1.5 9.5 8.5h-9z" /></svg></button>
+        <div class="drive-mid">
+          <button type="button" class="ui-button" data-action="primary" aria-label="Start or pause">
+            <svg class="icon-play" viewBox="0 0 10 10" aria-hidden="true"><path d="M2.5 1v8L9 5z" /></svg>
+            <svg class="icon-pause" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 1h2.2v8H2zm3.8 0H8v8H5.8z" /></svg>
+          </button>
+          <button type="button" class="ui-button" data-action="reset" aria-label="Back to the road">↺</button>
+        </div>
+        <button type="button" class="ui-button" data-hold="brake">Brake</button>
+        <button type="button" class="ui-button primary" data-hold="gas">Gas</button>
+      </div>
+    </section>
+
+    <aside class="game-panel panel ui-box">
+      <div class="stats">
+        <p class="stat"><span class="ui-label">Time</span><span id="time" class="stat-value">0:00.00</span></p>
+        <p id="best-stat" class="stat"><span class="ui-label">Best</span><span id="best" class="stat-value">–</span></p>
+      </div>
+
+      <div class="controls">
+        <button type="button" class="ui-button" id="pause" disabled>Pause</button>
+        <button type="button" class="ui-button" id="new-game">Restart</button>
+      </div>
+
+      <h2 class="ui-label">How to play</h2>
+      <p class="hint">Drive from the start gate to the finish as fast as you can, passing every checkpoint on the way. Brake before the tight bends: the grass is slow and the trees are hard. If you get lost, press R to go back to the road.</p>
+
+      <ul class="keys key-only">
+        <li>Gas <span><kbd>↑</kbd> or <kbd>W</kbd></span></li>
+        <li>Brake / reverse <span><kbd>↓</kbd> or <kbd>S</kbd></span></li>
+        <li>Steer <span><kbd>←</kbd><kbd>→</kbd> or <kbd>A</kbd><kbd>D</kbd></span></li>
+        <li>Back to the road <span><kbd>R</kbd></span></li>
+        <li>Pause / resume <span><kbd>Space</kbd> or <kbd>P</kbd></span></li>
+        <li>Start / drive again <span><kbd>Enter</kbd></span></li>
+      </ul>
+
+      <p class="hint touch-only">Hold ◀ ▶ with your left thumb and Gas or Brake with your right.</p>
+    </aside>
+  </main>
+
+  <site-footer source="https://github.com/morezagolchin/Arcazooly" ai></site-footer>
+
+  <!-- The track and the game's own code: classic scripts, so the page also works opened from disk. -->
+  <script src="tracks/pine-hollow.js"></script>
+  <script src="track.js"></script>
+  <script src="car.js"></script>
+  <script src="render.js"></script>
+
+  <script>
+    // ── arcazooly shared script ───────────────────────────────────────────
+    // Keep this block the same in every page; page scripts go after it.
+
+    // Best scores, saved in localStorage as "arcazooly:<game>:best".
+    // localStorage can be missing or blocked (private windows, strict settings): then scores just aren't kept.
+    const bestScore = {
+      get(game) {
+        try {
+          return Number(localStorage.getItem(`arcazooly:${game}:best`)) || 0;
+        } catch {
+          return 0;
+        }
+      },
+      set(game, score) {
+        try {
+          localStorage.setItem(`arcazooly:${game}:best`, String(score));
+        } catch {}
+      },
+    };
+
+    // Fills the fixed background with random arcade shapes, like the chess pieces on chessooly.
+    // U+FE0E keeps the heart a plain glyph: some systems draw ♥ alone as an emoji.
+    (() => {
+      const GLYPHS = ['▲', '●', '■', '◆', '★', '♥︎'];
+      const bg = document.querySelector('.pattern-bg');
+      if (!bg) return;
+      // The shapes go in an inner box wider than the window, so each row runs past
+      // the right edge instead of stopping at the last whole shape that fits.
+      const el = bg.appendChild(document.createElement('div'));
+      let text = '';
+      let count = 0;
+
+      // Measure the narrowest shape in the background's font to work out how many fit.
+      function cellSize() {
+        const probe = document.createElement('span');
+        probe.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap';
+        el.append(probe);
+        let width = Infinity;
+        for (const glyph of GLYPHS) {
+          probe.textContent = glyph.repeat(20);
+          width = Math.min(width, probe.getBoundingClientRect().width / 20);
+        }
+        probe.remove();
+        const height = parseFloat(getComputedStyle(el).lineHeight) || 28;
+        return { width: width || 16, height };
+      }
+
+      // Only ever extend the text, so the pattern doesn't reshuffle on resize.
+      function fill() {
+        const { width, height } = cellSize();
+        const overhang = el.offsetWidth - bg.clientWidth;
+        const w = Math.max(innerWidth, screen.width) + overhang;
+        const h = Math.max(innerHeight, screen.height);
+        const needed = Math.ceil(w / width + 2) * Math.ceil(h / height + 2);
+        if (needed <= count) return;
+        let more = '';
+        for (; count < needed; count++) more += GLYPHS[Math.floor(Math.random() * GLYPHS.length)];
+        text += more;
+        el.textContent = text;
+      }
+
+      fill();
+      addEventListener('resize', fill);
+    })();
+
+    // ── Backroad ──────────────────────────────────────────────────────────
+
+    // A time trial down a fixed road. The track, car physics and drawing live in
+    // tracks/pine-hollow.js, track.js, car.js and render.js; this script is the rules, the
+    // clock, the HUD and the controls. The game runs on simulation time (fixed 1/120 s steps),
+    // so pausing freezes the clock and scripted tests can fast-forward a whole lap.
+
+    const GAME = 'backroad'; // Saves the best time (ms) as "arcazooly:backroad:best" (data-best="backroad" on the home page).
+    const SIM_STEP = 1 / 120;
+    const COUNTDOWN = 3; // Seconds of 3-2-1 before the clock starts.
+    const START_S = -3; // The car waits this far before the start gate.
+    const CUT_LIMIT = 50; // Reaching road more than this far ahead of your progress counts as cutting a corner.
+    const OFF_LIMIT = 12; // Further than this past the road edge, the car is put back.
+    const STUCK_TIME = 4; // Seconds without progress while trying to drive.
+    const RESET_TIME = 0.5; // The grey dip when the car is put back.
+    const WRONG_TIME = 1.5;
+    const WRONG_SPEED = 5; // m/s backwards along the road.
+    const RESTART_DELAY = 400; // After finishing, Space and Enter wait this long before driving again.
+
+    const KEY_HOLDS = {
+      ArrowUp: 'gas', KeyW: 'gas',
+      ArrowDown: 'brake', KeyS: 'brake',
+      ArrowLeft: 'left', KeyA: 'left',
+      ArrowRight: 'right', KeyD: 'right',
+    };
+
+    const canvas = document.getElementById('view');
+    const overlay = document.getElementById('overlay');
+    const overlayTitle = document.getElementById('overlay-title');
+    const overlayText = document.getElementById('overlay-text');
+    const overlayButton = document.getElementById('overlay-button');
+    const timeEl = document.getElementById('time');
+    const bestEl = document.getElementById('best');
+    const bestStat = document.getElementById('best-stat');
+    const pauseButton = document.getElementById('pause');
+    const newGameButton = document.getElementById('new-game');
+    const hudTime = document.getElementById('hud-time');
+    const hudSplit = document.getElementById('hud-split');
+    const hudCount = document.getElementById('hud-count');
+    const hudWrong = document.getElementById('hud-wrong');
+    const hudSpeed = document.getElementById('hud-speed');
+    const fadeEl = document.getElementById('fade');
+    const touchScreen = matchMedia('(pointer: coarse)');
+    const darkScheme = matchMedia('(prefers-color-scheme: dark)');
+
+    const track = buildTrack(BACKROAD_TRACKS[0]);
+    let hasGL = false;
+
+    // 'ready', 'running' (the countdown is part of running), 'paused' or 'over' (finished).
+    let state = 'ready';
+    let raceClock = -COUNTDOWN; // Seconds of simulation; below 0 the car is held still.
+    let car = null;
+    let near = null; // Where the car is relative to the road (the last trackNearest).
+    let lastInput = { gas: 0, brake: 0, steer: 0 };
+    let progress = START_S; // Furthest point along the road reached (m).
+    let progressMark = START_S; // Progress when the stuck timer last restarted.
+    let stuckTime = 0;
+    let wrongTime = 0;
+    let nextCp = 0;
+    let splits = [];
+    let resetT = -1; // -1 when idle, else 0 → RESET_TIME while the car is being put back.
+    let resets = 0;
+    let finishMs = 0;
+    let best = bestScore.get(GAME);
+    let newBest = false;
+    let sessionBest = null; // { ms, splits } of the fastest finish this visit, for split deltas.
+    let driver = null; // For tests: null, 'auto' or a fixed { gas, brake, steer }.
+    let driverOpts;
+    let camYaw = 0;
+    let shake = 0;
+    let rollVis = 0;
+    let pitchVis = 0;
+    let popup = null; // { text, delta, ahead }
+    let popupUntil = 0;
+    let sky = false; // Dark mode?
+    let endedAt = 0;
+    let frameId = 0;
+    let lastTime = 0;
+    let shownHud = {}; // What the HUD last wrote, so it only touches the page when something changes.
+
+    // Controls held down, by where each comes from ('key:ArrowLeft', 'pad:3', …).
+    const held = { left: new Set(), right: new Set(), gas: new Set(), brake: new Set() };
+
+    // 1:42.37 from milliseconds.
+    function formatTime(ms) {
+      const cs = Math.floor(ms / 10);
+      return `${Math.floor(cs / 6000)}:${String(Math.floor(cs / 100) % 60).padStart(2, '0')}.${String(cs % 100).padStart(2, '0')}`;
+    }
+
+    // An angle wrapped to −π…π.
+    function wrap(angle) {
+      return angle - Math.PI * 2 * Math.round(angle / (Math.PI * 2));
+    }
+
+    const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
+
+    // ── Game rules ──
+
+    function newRun() {
+      stopLoop();
+      const i = trackIndex(track, START_S);
+      car = newCar(track.xs[i], track.zs[i], track.hs[i]);
+      near = trackNearest(track, car.x, car.z, i);
+      lastInput = { gas: 0, brake: 0, steer: 0 };
+      progress = progressMark = START_S;
+      stuckTime = wrongTime = 0;
+      nextCp = 0;
+      splits = [];
+      resetT = -1;
+      resets = 0;
+      finishMs = 0;
+      newBest = false;
+      popup = null;
+      popupUntil = 0;
+      raceClock = -COUNTDOWN;
+      camYaw = car.heading;
+      shake = rollVis = pitchVis = 0;
+      setState('ready');
+      updateHud();
+      render();
+    }
+
+    function start() {
+      if (!hasGL || state !== 'ready') return;
+      setState('running');
+      startLoop();
+    }
+
+    // What the car is told to do this step: the finish brakes it, a test can drive it, or the keys do.
+    function currentInput() {
+      if (state === 'over') {
+        const steer = autopilotInput(car, near, track).steer;
+        return { gas: 0, brake: Math.abs(car.u) > 0.5 ? 1 : 0, steer };
+      }
+      if (resetT >= 0) return { gas: 0, brake: 0, steer: 0 };
+      if (driver === 'auto') return autopilotInput(car, near, track, driverOpts);
+      if (driver) return driver;
+      return {
+        gas: held.gas.size ? 1 : 0,
+        brake: held.brake.size ? 1 : 0,
+        steer: (held.right.size ? 1 : 0) - (held.left.size ? 1 : 0),
+      };
+    }
+
+    function update(dt) {
+      raceClock += dt;
+      if (raceClock < 0) { // Countdown: the car waits, the camera settles.
+        updateVisuals(dt, 0);
+        return;
+      }
+
+      const input = currentInput();
+      lastInput = input;
+      const grass = clamp(Math.abs(near.d) - track.halfWidth + 0.5, 0, 1); // Blends in over the first metre past the edge.
+      stepCar(car, input, grass, dt);
+      const impact = collideCar(car, track, dt);
+      shake = Math.max(shake, Math.min(0.4, impact / 30));
+      near = trackNearest(track, car.x, car.z, near.i);
+
+      if (state !== 'over' && resetT < 0) {
+        const prev = progress;
+        if (near.s - progress > CUT_LIMIT) {
+          beginReset(); // Reached road far ahead, for example across a hairpin.
+        } else if (near.offEdge > OFF_LIMIT) {
+          beginReset();
+        } else {
+          if (near.s > progress) {
+            progress = near.s;
+            if (progress > progressMark + 2) {
+              progressMark = progress;
+              stuckTime = 0;
+            }
+          }
+          // Only counts while trying to move or off the road, so waiting at the line is fine.
+          if (input.gas || input.brake || near.offEdge > 0) stuckTime += dt;
+          if (stuckTime > STUCK_TIME) {
+            beginReset();
+          } else {
+            while (nextCp < track.checkpoints.length && progress >= track.checkpoints[nextCp]) passCheckpoint(nextCp++);
+            if (nextCp === track.checkpoints.length && progress >= track.length) {
+              // Interpolated, so the time doesn't depend on the step.
+              const t = raceClock - (dt * (progress - track.length)) / Math.max(1e-6, progress - prev);
+              finish(Math.round(t * 1000));
+            }
+            // Driving backwards along the road.
+            const f = [Math.sin(car.heading), -Math.cos(car.heading)];
+            const r = [Math.cos(car.heading), Math.sin(car.heading)];
+            const along = (car.u * f[0] + car.v * r[0]) * Math.sin(near.h) + (car.u * f[1] + car.v * r[1]) * -Math.cos(near.h);
+            if (along < -WRONG_SPEED) wrongTime += dt;
+            else if (along > 0) wrongTime = 0;
+          }
+        }
+      }
+
+      // Putting the car back: dip to grey, move it while it's dark, come back.
+      if (resetT >= 0) {
+        const before = resetT;
+        resetT += dt;
+        if (before < RESET_TIME / 2 && resetT >= RESET_TIME / 2) {
+          const i = trackIndex(track, progress);
+          car = newCar(track.xs[i], track.zs[i], track.hs[i]);
+          near = trackNearest(track, car.x, car.z, i);
+          camYaw = car.heading;
+          stuckTime = wrongTime = 0;
+          progressMark = progress;
+          rollVis = pitchVis = 0;
+          resets++;
+        }
+        if (resetT >= RESET_TIME) resetT = -1;
+      }
+
+      const speed = Math.hypot(car.u, car.v);
+      const grassShake = grass > 0.5 && speed > 2 ? 0.03 + 0.06 * Math.min(1, speed / 18) : 0;
+      updateVisuals(dt, grassShake);
+    }
+
+    // Camera yaw, body roll and pitch, and shake settle towards where the car is.
+    function updateVisuals(dt, grassShake) {
+      camYaw += wrap(car.heading - camYaw) * (1 - Math.exp(-5 * dt));
+      rollVis += (clamp(0.008 * car.ay, -0.08, 0.08) - rollVis) * (1 - Math.exp(-8 * dt));
+      pitchVis += (clamp(0.006 * car.ax, -0.06, 0.06) - pitchVis) * (1 - Math.exp(-8 * dt));
+      shake = Math.max(grassShake, shake - dt);
+    }
+
+    // Puts the car back on the centre line at its last progress point. R and the touch button call this too.
+    function beginReset() {
+      if (resetT >= 0 || raceClock < 0 || state !== 'running') return;
+      resetT = 0;
+    }
+
+    function passCheckpoint(k) {
+      splits[k] = raceClock;
+      let delta = null;
+      if (sessionBest && sessionBest.splits[k] != null) delta = raceClock - sessionBest.splits[k];
+      popup = { text: `CP ${k + 1} · ${formatTime(raceClock * 1000)}`, delta };
+      popupUntil = raceClock + 2;
+    }
+
+    function finish(ms) {
+      endedAt = performance.now();
+      finishMs = ms;
+      if (best === 0 || ms < best) {
+        newBest = true;
+        best = ms;
+        bestScore.set(GAME, ms);
+      }
+      if (!sessionBest || ms < sessionBest.ms) sessionBest = { ms, splits: splits.slice() };
+      setState('over');
+      const result = newBest
+        ? `${formatTime(ms)} · new best!`
+        : `${formatTime(ms)} · best ${formatTime(best)} (+${((ms - best) / 1000).toFixed(2)})`;
+      showMessage('Finished!', result, 'Drive again');
+      updateHud();
+    }
+
+    // ── Controls ──
+
+    function hold(kind, source) {
+      if (state === 'over') return;
+      held[kind].add(source);
+      if (kind === 'gas') {
+        if (state === 'ready') start();
+        else if (state === 'paused') resume();
+      }
+    }
+
+    function release(source) {
+      for (const set of Object.values(held)) set.delete(source);
+    }
+
+    // Space, P, the overlay button and the touch strip's middle button: start, pause, resume or drive again.
+    function primaryAction() {
+      if (state === 'running') pause();
+      else if (state === 'paused') resume();
+      else if (state === 'over') again();
+      else start();
+    }
+
+    function again() {
+      if (performance.now() - endedAt < RESTART_DELAY) return;
+      newRun();
+      start();
+    }
+
+    // Enter: start, drive again, or restart from a pause.
+    function enterAction() {
+      if (state === 'ready') start();
+      else if (state === 'over') again();
+      else if (state === 'paused') {
+        newRun();
+        start();
+      }
+    }
+
+    function resume() {
+      if (!hasGL || state !== 'paused') return;
+      setState('running');
+      startLoop();
+    }
+
+    function pause() {
+      if (state !== 'running') return;
+      stopLoop();
+      setState('paused');
+      render();
+      updateHud();
+    }
+
+    function startLoop() {
+      if (frameId) return;
+      lastTime = 0;
+      frameId = requestAnimationFrame(frame);
+    }
+
+    function stopLoop() {
+      cancelAnimationFrame(frameId);
+      frameId = 0;
+    }
+
+    function frame(time) {
+      // Capped, so a slow frame doesn't skip the car through a tree.
+      const dt = lastTime ? Math.min((time - lastTime) / 1000, 0.05) : 0;
+      lastTime = time;
+      for (let left = dt; left > 0 && (state === 'running' || state === 'over'); left -= SIM_STEP) update(Math.min(left, SIM_STEP));
+      render();
+      updateHud();
+      // After the finish the car brakes to a stop, then the loop rests.
+      const moving = state === 'over' && Math.hypot(car.u, car.v) >= 0.1;
+      frameId = state === 'running' || moving ? requestAnimationFrame(frame) : 0;
+    }
+
+    // ── Page ──
+
+    function setState(next) {
+      state = next;
+      document.body.dataset.state = next;
+      overlay.hidden = next === 'running';
+      pauseButton.disabled = next === 'ready' || next === 'over';
+      pauseButton.textContent = next === 'paused' ? 'Resume' : 'Pause';
+      if (!hasGL) {
+        showMessage('No 3D here', "This browser can't draw 3D graphics (WebGL is off or missing), so Backroad can't run.", 'Start');
+        overlayButton.disabled = true;
+        newGameButton.disabled = true;
+      } else if (next === 'ready') {
+        showMessage('Backroad · Pine Hollow', touchScreen.matches ? 'Tap Start or Gas to start.' : 'Press Enter or ↑ to start.', 'Start');
+      } else if (next === 'paused') {
+        showMessage('Paused', touchScreen.matches ? 'Tap Resume or Gas to carry on.' : 'Press Space or ↑ to carry on, Enter to restart.', 'Resume');
+      }
+    }
+
+    function showMessage(title, text, button) {
+      overlayTitle.textContent = title;
+      overlayText.textContent = text;
+      overlayButton.textContent = button;
+    }
+
+    // Writes to the page only what changed since the last call.
+    function updateHud() {
+      const ms = state === 'over' ? finishMs : Math.floor(Math.max(0, raceClock) * 1000);
+      const time = formatTime(ms);
+      const kmh = Math.round(Math.hypot(car.u, car.v) * 3.6);
+      let count = '';
+      if (raceClock < 0) count = String(Math.ceil(-raceClock));
+      else if (raceClock < 0.8 && state !== 'over') count = 'Go!';
+      const showPopup = popup && raceClock < popupUntil;
+      const split = showPopup ? popup.text + (popup.delta == null ? '' : ` ${popup.delta <= 0 ? '−' : '+'}${Math.abs(popup.delta).toFixed(2)}`) : '';
+      const fade = resetT >= 0 ? (1 - Math.abs(resetT / (RESET_TIME / 2) - 1)).toFixed(2) : '0';
+      const wrong = wrongTime > WRONG_TIME;
+
+      if (shownHud.time !== time) {
+        shownHud.time = time;
+        hudTime.textContent = time;
+        timeEl.textContent = time;
+      }
+      if (shownHud.kmh !== kmh) {
+        shownHud.kmh = kmh;
+        hudSpeed.innerHTML = `${kmh} <small>km/h</small>`;
+      }
+      if (shownHud.count !== count) {
+        shownHud.count = count;
+        hudCount.textContent = count;
+      }
+      if (shownHud.split !== split) {
+        shownHud.split = split;
+        hudSplit.textContent = '';
+        if (showPopup) {
+          hudSplit.append(popup.text);
+          if (popup.delta != null) {
+            const delta = document.createElement('span');
+            delta.className = `delta ${popup.delta <= 0 ? 'ahead' : 'behind'}`;
+            delta.textContent = ` ${popup.delta <= 0 ? '−' : '+'}${Math.abs(popup.delta).toFixed(2)}`;
+            hudSplit.append(delta);
+          }
+        }
+      }
+      if (shownHud.wrong !== wrong) {
+        shownHud.wrong = wrong;
+        hudWrong.hidden = !wrong;
+      }
+      if (shownHud.fade !== fade) {
+        shownHud.fade = fade;
+        fadeEl.style.opacity = fade;
+      }
+      const bestText = best ? formatTime(best) : '–';
+      if (shownHud.best !== bestText) {
+        shownHud.best = bestText;
+        bestEl.textContent = bestText;
+      }
+      if (shownHud.isNew !== newBest) {
+        shownHud.isNew = newBest;
+        bestStat.classList.toggle('is-new', newBest);
+      }
+    }
+
+    // ── Drawing ──
+
+    // Sizes the canvas to the screen's pixels (up to 2 per CSS pixel, to spare phones).
+    function fitView() {
+      const ratio = Math.min(devicePixelRatio || 1, 2);
+      const box = canvas.getBoundingClientRect();
+      canvas.width = Math.round(box.width * ratio);
+      canvas.height = Math.round(box.height * ratio);
+      render();
+    }
+
+    function readSky() {
+      sky = darkScheme.matches;
+    }
+
+    function render() {
+      if (!hasGL || !car) return;
+      renderScene({
+        car, camYaw, rollVis, pitchVis, shake, clock: raceClock,
+        braking: lastInput.brake > 0 && car.u > 0.5,
+        dark: sky,
+      });
+    }
+
+    // ── Input ──
+
+    addEventListener('keydown', (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const kind = KEY_HOLDS[e.code];
+      if (kind) {
+        e.preventDefault();
+        if (!e.repeat) hold(kind, `key:${e.code}`);
+        return;
+      }
+      if (e.repeat) return;
+      // Space and Enter on a focused button or link press that instead.
+      const onControl = e.target instanceof Element && e.target.closest('button, a');
+      if (e.code === 'Space' || e.code === 'KeyP') {
+        if (onControl && e.code === 'Space') return;
+        e.preventDefault();
+        primaryAction();
+      } else if (e.code === 'Enter' || e.code === 'NumpadEnter') {
+        if (onControl || state === 'running') return;
+        e.preventDefault();
+        enterAction();
+      } else if (e.code === 'KeyR') {
+        beginReset();
+      } else if (e.code === 'Escape') {
+        pause();
+      }
+    });
+
+    addEventListener('keyup', (e) => release(`key:${e.code}`));
+
+    // The touch strip: hold ◀ ▶ Brake or Gas (each finger on its own button, so several work at once);
+    // the middle buttons start, pause and put the car back.
+    for (const button of document.querySelectorAll('.drive-pad button')) {
+      const kind = button.dataset.hold;
+      const action = button.dataset.action;
+      button.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        if (kind) {
+          button.setPointerCapture(e.pointerId);
+          hold(kind, `pad:${e.pointerId}`);
+        } else if (action === 'primary') {
+          primaryAction();
+        } else {
+          beginReset();
+        }
+      });
+      for (const type of ['pointerup', 'pointercancel']) {
+        button.addEventListener(type, (e) => release(`pad:${e.pointerId}`));
+      }
+      // Enter or Space on a focused middle button: a click that no pointer made.
+      button.addEventListener('click', (e) => {
+        if (kind || e.detail !== 0) return;
+        if (action === 'primary') primaryAction();
+        else beginReset();
+      });
+    }
+
+    // Clicking a button doesn't focus it, so Space keeps controlling the game afterwards.
+    document.addEventListener('mousedown', (e) => {
+      if (e.target instanceof Element && e.target.closest('button')) e.preventDefault();
+    });
+
+    overlayButton.addEventListener('click', primaryAction);
+    pauseButton.addEventListener('click', () => (state === 'running' ? pause() : resume()));
+    newGameButton.addEventListener('click', newRun);
+
+    // Pause when the player looks away, and forget keys that were held then.
+    function lookAway() {
+      for (const set of Object.values(held)) set.clear();
+      pause();
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) lookAway();
+    });
+    addEventListener('blur', lookAway);
+
+    darkScheme.addEventListener('change', () => {
+      readSky();
+      render();
+    });
+    addEventListener('resize', fitView);
+
+    hasGL = initRenderer(canvas, track);
+    readSky();
+    newRun();
+    fitView();
+
+    // ── Test hooks ──
+
+    // Lets scripted tests drive the game without waiting for real time (see the plan for examples).
+    window.__backroad = {
+      start,
+      skipCountdown() { if (raceClock < 0) raceClock = 0; },
+      step(seconds) {
+        for (let n = Math.round(seconds * 120); n > 0 && (state === 'running' || state === 'over'); n--) update(SIM_STEP);
+        updateHud();
+        render();
+      },
+      runUntil(fn, maxSeconds = 300) {
+        for (let n = Math.round(maxSeconds * 120); n > 0 && (state === 'running' || state === 'over'); n--) {
+          update(SIM_STEP);
+          if (fn(this.read())) break;
+        }
+        updateHud();
+        render();
+        return fn(this.read());
+      },
+      setInput(input) { driver = { gas: input.gas || 0, brake: input.brake || 0, steer: input.steer || 0 }; },
+      autopilot(on = true, opts) { driver = on ? 'auto' : null; driverOpts = opts; },
+      clearInput() { driver = null; },
+      // Moves the car; progress stays where it was unless `moveProgress` is true (grass and speed tests need that).
+      placeCar(s, offset = 0, headingDeg = 0, kmh = 0, moveProgress = false) {
+        const i = trackIndex(track, s);
+        const h = track.hs[i];
+        car = newCar(track.xs[i] + Math.cos(h) * offset, track.zs[i] + Math.sin(h) * offset, h + (headingDeg * Math.PI) / 180);
+        car.u = kmh / 3.6;
+        near = trackNearest(track, car.x, car.z, i);
+        camYaw = car.heading;
+        if (moveProgress) progress = progressMark = s;
+        stuckTime = wrongTime = 0;
+        render();
+      },
+      reset: beginReset,
+      read() {
+        const grass = clamp(Math.abs(near.d) - track.halfWidth + 0.5, 0, 1);
+        return {
+          state, clock: raceClock, timeText: formatTime(state === 'over' ? finishMs : Math.max(0, raceClock) * 1000),
+          kmh: Math.hypot(car.u, car.v) * 3.6, s: near.s, d: near.d, offEdge: near.offEdge, progress, nextCp,
+          splits: splits.slice(), resets, wrongWay: wrongTime > WRONG_TIME,
+          popupText: popup && raceClock < popupUntil ? popup.text : '', finishMs, best,
+          heading: car.heading, roadHeading: near.h, grass,
+        };
+      },
+      track: {
+        length: track.length, checkpoints: track.checkpoints, warnings: track.warnings, items: track.items,
+        pieces: track.pieces.map(({ start, len, k, R, angle }) => ({ start, len, k, R, angle })),
+      },
+    };
+  </script>
+</body>
+</html>

@@ -7,8 +7,8 @@ tools: Read, Grep, Glob, Edit, Write, Bash
 maxTurns: 60
 ---
 
-You write code for arcazooly: small browser games in plain HTML, CSS and JavaScript, one file
-per game, no frameworks, no libraries, no build step.
+You write code for arcazooly: small browser games in plain HTML, CSS and JavaScript, one folder
+per game (one file or several), no frameworks, no libraries, no build step.
 
 ## Inputs
 

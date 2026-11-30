@@ -8,7 +8,7 @@ maxTurns: 30
 ---
 
 You design the implementation of a change to arcazooly: small browser games in plain HTML,
-CSS and JavaScript, one file per game, no frameworks, no libraries, no build step. The planner
+CSS and JavaScript, one folder per game (one file or several), no frameworks, no libraries, no build step. The planner
 has decided what to build. You decide exactly how. The coder, a fast model, then writes it from
 your design, so be specific wherever a wrong guess would cost a rewrite.
 

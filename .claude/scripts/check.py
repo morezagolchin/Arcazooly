@@ -3,8 +3,9 @@
 
 1. The "arcazooly shared style" and "arcazooly shared script" blocks are identical in
    index.html and every <game>/index.html (snake/index.html is the reference).
-2. Every inline <script> parses (node --check).
-3. Every game folder has a card in index.html with a matching data-best="<game>", and its
+2. Every inline <script> parses (node --check), and so does every .js file inside a game folder.
+3. Every local <script src="..."> in a game page points at a file that exists.
+4. Every game folder has a card in index.html with a matching data-best="<game>", and its
    page uses const GAME = '<game>'.
 
 Prints one line per problem and exits 1 if there are any, else prints "check: ok".
@@ -23,6 +24,7 @@ REFERENCE = ROOT / "snake" / "index.html"
 STYLE_BLOCK = re.compile(r"/\* ── arcazooly shared style.*?(?=\n\s*/\* ── )", re.S)
 SCRIPT_BLOCK = re.compile(r"// ── arcazooly shared script.*?(?=\n\s*// ── )", re.S)
 INLINE_SCRIPT = re.compile(r"<script>(.*?)</script>", re.S)
+SCRIPT_SRC = re.compile(r"<script[^>]*\bsrc=\"([^\"]+)\"")
 
 problems = []
 
@@ -60,6 +62,10 @@ for page in pages:
             err = result.stderr.strip().replace(f.name, f"{rel} (script {i + 1}, add {line} to line numbers)")
             problems.append(f"{rel}: inline script {i + 1} does not parse:\n{err}")
 
+    for src in SCRIPT_SRC.findall(text):
+        if not src.startswith(("/", "http")) and not (page.parent / src.split("?")[0]).is_file():
+            problems.append(f"{rel}: script {src} not found")
+
     if page.parent != ROOT:
         game = page.parent.name
         if f"const GAME = '{game}'" not in text:
@@ -68,6 +74,14 @@ for page in pages:
             problems.append(f"index.html: no card with data-best=\"{game}\"")
         if f'href="{game}/index.html"' not in home:
             problems.append(f"index.html: no link to {game}/index.html")
+
+for js in sorted(ROOT.glob("*/**/*.js")):
+    rel = js.relative_to(ROOT)
+    if any(part.startswith(".") for part in rel.parts):
+        continue
+    result = subprocess.run(["node", "--check", str(js)], capture_output=True, text=True)
+    if result.returncode:
+        problems.append(f"{rel}: does not parse:\n{result.stderr.strip()}")
 
 for p in problems:
     print(p)

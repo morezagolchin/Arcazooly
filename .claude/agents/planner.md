@@ -24,8 +24,8 @@ same set, with the same page layout, controls style, overlays, and score and bes
   match-3). A recreation of a specific existing game is not: no copying its name, characters,
   art, music, levels or recognizable look, even renamed. If the request asks for one, plan an
   original game in the same genre and say so in the summary.
-- One self-contained `<game>/index.html` with the shared style and script blocks unchanged,
-  plus a card on the home page. The game must not use libraries or CDNs. 3D uses plain WebGL,
+- One folder per game entered through `<game>/index.html`, with the shared style and script
+  blocks unchanged, plus a card on the home page. It may split into more files in its folder. The game must not use libraries or CDNs. 3D uses plain WebGL,
   as Glider does.
 - It works with keyboard and mouse **and** on a touch phone, in light and dark mode, and at
   phone width.

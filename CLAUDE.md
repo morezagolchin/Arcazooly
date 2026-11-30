@@ -1,6 +1,6 @@
 # arcazooly
 
-Small browser games in plain HTML, CSS and JavaScript: one file per game, no frameworks, no
+Small browser games in plain HTML, CSS and JavaScript: one folder per game, no frameworks, no
 libraries, no build step. The site is served from morezagolchin.github.io, so pages link the
 shared theme as `/theme.css`, `/ui-tabs.js` and `/site-footer.js`. Locally these come from the
 sibling checkout `../morezagolchin.github.io`.
@@ -20,8 +20,11 @@ glider/index.html       Glider (low-poly 3D in plain WebGL)
 
 - **The shared blocks never change per page.** The blocks marked **arcazooly shared style**
   and **arcazooly shared script** are identical in every page. `check.py` enforces this.
-- One self-contained `<game>/index.html` per game. It uses no CDNs or external assets, and 3D
-  is plain WebGL.
+- One folder per game, entered through `<game>/index.html`. A small game can be that one file;
+  a bigger one may split into more files in its folder (scripts, track or level data, a
+  shared engine). Everything it loads lives in the repo: no CDNs or external assets, no build
+  step, and 3D is plain WebGL. Pages should still work opened straight from disk, so prefer
+  classic `<script src>` files over ES modules or `fetch()`.
 - Every game has `const GAME = '<game>'`, saves its best score only through
   `bestScore.get/set`, and has a home-page card with `data-best="<game>"`.
 - Every game works with keyboard and mouse and on touch phones, in light and dark mode, and
