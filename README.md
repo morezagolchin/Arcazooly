@@ -6,6 +6,7 @@ The look follows chessooly: same palette, boxes and patterned background, in lig
 ```
 index.html          home page: the list of games
 snake/index.html    Snake
+glider/index.html   Glider: a low-poly 3D flier, drawn with plain WebGL
 ```
 
 Open `index.html` in a browser, or serve the folder with any static server (for example `python3 -m http.server`).
