@@ -28,7 +28,8 @@ glider/index.html       Glider (low-poly 3D in plain WebGL)
   at phone width. It pauses when the tab is hidden or loses focus.
 - **Games are original.** A game can share a genre or mechanics with others, but it is never a
   recreation of a specific existing game: not its name, characters, art, music, levels or look.
-- Commit or push only when the user asks.
+- Commit or push only when the user asks. Work on `main` and push to `main`. Create a new
+  branch only when the user asks for one.
 
 ## Checks
 
