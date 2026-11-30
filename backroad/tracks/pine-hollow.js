@@ -2,6 +2,7 @@
 (globalThis.BACKROAD_TRACKS ||= []).push({
   id: 'pine-hollow',
   name: 'Pine Hollow',
+  blurb: 'Country road',
   width: 8,
   seed: 20261130,
   road: [

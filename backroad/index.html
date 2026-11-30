@@ -268,7 +268,100 @@
     }
 
     .overlay-box .hint {
-      margin-bottom: 0.9rem;
+      margin-bottom: 0.6rem;
+    }
+
+    /* The track picker under the title: ◀ name ▶, then a line about the track. */
+    .picker {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.4rem;
+      margin: 0.1rem 0 0.2rem;
+    }
+
+    .picker-arrow {
+      padding: 0.3rem 0.7rem;
+      min-width: 2.6rem;
+    }
+
+    .picker-name {
+      min-width: 8.5rem;
+      font-weight: 700;
+    }
+
+    /* One line, so the box doesn't grow when the text does. */
+    .overlay-box .picker-info {
+      margin-bottom: 0.5rem;
+      font-size: 0.8rem;
+      white-space: nowrap;
+    }
+
+    /* On a phone the view is short: pack the box so it stays inside, clear of the touch buttons. */
+    @media (max-width: 480px) {
+      .overlay {
+        padding: 2.3rem 0.4rem 0;
+      }
+
+      .overlay-box {
+        padding: 0.4rem 0.6rem 0.6rem;
+      }
+
+      .overlay-title {
+        margin-bottom: 0;
+        font-size: 1.15rem;
+      }
+
+      .overlay-box .hint,
+      .overlay-box .picker-info {
+        margin-bottom: 0.35rem;
+      }
+    }
+
+    body[data-state='paused'] .picker,
+    body[data-state='paused'] .picker-info,
+    body[data-state='running'] .picker,
+    body[data-state='over'] .picker-info {
+      display: none;
+    }
+
+    /* The speaker in the view's corner, in the same chip style as the HUD. */
+    .sound-toggle {
+      position: absolute;
+      top: 0.35rem;
+      right: 0.35rem;
+      z-index: 2;
+      display: grid;
+      place-items: center;
+      width: 1.9rem;
+      height: 1.9rem;
+      padding: 0;
+      background: color-mix(in srgb, var(--surface) 82%, transparent);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      cursor: pointer;
+      pointer-events: auto;
+    }
+
+    .sound-toggle svg {
+      width: 1rem;
+      height: 1rem;
+      fill: currentColor;
+    }
+
+    .sound-toggle .icon-muted,
+    .sound-toggle[data-muted] .icon-sound {
+      display: none;
+    }
+
+    .sound-toggle[data-muted] .icon-muted {
+      display: block;
+    }
+
+    .ui-button.toggle[aria-pressed='true'] {
+      background: var(--accent);
+      color: var(--on-accent);
     }
 
     /* The side panel stretches to the view's height (or below it, on a phone). */
@@ -421,10 +514,20 @@
         <div id="overlay" class="overlay">
           <div class="overlay-box" aria-live="polite">
             <p id="overlay-title" class="overlay-title">Backroad</p>
+            <div id="picker" class="picker">
+              <button type="button" id="track-prev" class="ui-button picker-arrow" aria-label="Previous track">◀</button>
+              <span id="track-name" class="picker-name"></span>
+              <button type="button" id="track-next" class="ui-button picker-arrow" aria-label="Next track">▶</button>
+            </div>
+            <p id="track-info" class="hint picker-info"></p>
             <p id="overlay-text" class="hint"></p>
             <button type="button" id="overlay-button" class="ui-button primary">Start</button>
           </div>
         </div>
+        <button type="button" id="sound-toggle" class="sound-toggle" aria-label="Mute">
+          <svg class="icon-sound" viewBox="0 0 10 10" aria-hidden="true"><path d="M.5 3.5h2L5 1.3v7.4L2.5 6.5h-2z" /><path fill="none" stroke="currentColor" stroke-width=".9" stroke-linecap="round" d="M6.4 3.4a2.2 2.2 0 0 1 0 3.2M7.8 2a4.2 4.2 0 0 1 0 6" /></svg>
+          <svg class="icon-muted" viewBox="0 0 10 10" aria-hidden="true"><path d="M.5 3.5h2L5 1.3v7.4L2.5 6.5h-2z" /><path fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" d="m6.4 3.6 2.8 2.8m0-2.8L6.4 6.4" /></svg>
+        </button>
       </div>
 
       <div class="drive-pad touch-only" role="group" aria-label="Driving">
@@ -453,6 +556,11 @@
         <button type="button" class="ui-button" id="new-game">Restart</button>
       </div>
 
+      <div class="controls">
+        <button type="button" class="ui-button toggle" id="music-toggle" aria-pressed="true">Music</button>
+        <button type="button" class="ui-button toggle" id="sfx-toggle" aria-pressed="true">Sounds</button>
+      </div>
+
       <h2 class="ui-label">How to play</h2>
       <p class="hint">Drive from the start gate to the finish as fast as you can, passing every checkpoint on the way. Brake before the tight bends: the grass is slow and the trees are hard. If you get lost, press R to go back to the road.</p>
 
@@ -463,6 +571,8 @@
         <li>Back to the road <span><kbd>R</kbd></span></li>
         <li>Pause / resume <span><kbd>Space</kbd> or <kbd>P</kbd></span></li>
         <li>Start / drive again <span><kbd>Enter</kbd></span></li>
+        <li>Change track <span><kbd>T</kbd></span></li>
+        <li>Sound on/off <span><kbd>M</kbd></span></li>
       </ul>
 
       <p class="hint touch-only">Hold ◀ ▶ with your left thumb and Gas or Brake with your right.</p>
@@ -471,11 +581,14 @@
 
   <site-footer source="https://github.com/morezagolchin/Arcazooly" ai></site-footer>
 
-  <!-- The track and the game's own code: classic scripts, so the page also works opened from disk. -->
+  <!-- The tracks and the game's own code: classic scripts, so the page also works opened from disk.
+       The picker lists the tracks in the order they're loaded here. -->
   <script src="tracks/pine-hollow.js"></script>
+  <script src="tracks/kestrel-pass.js"></script>
   <script src="track.js"></script>
   <script src="car.js"></script>
   <script src="render.js"></script>
+  <script src="audio.js"></script>
 
   <script>
     // ── arcazooly shared script ───────────────────────────────────────────
@@ -545,12 +658,13 @@
 
     // ── Backroad ──────────────────────────────────────────────────────────
 
-    // A time trial down a fixed road. The track, car physics and drawing live in
-    // tracks/pine-hollow.js, track.js, car.js and render.js; this script is the rules, the
+    // A time trial down a fixed road. The tracks, car physics, drawing and sound live in
+    // tracks/, track.js, car.js, render.js and audio.js; this script is the rules, the
     // clock, the HUD and the controls. The game runs on simulation time (fixed 1/120 s steps),
     // so pausing freezes the clock and scripted tests can fast-forward a whole lap.
 
     const GAME = 'backroad'; // Saves the best time (ms) as "arcazooly:backroad:best" (data-best="backroad" on the home page).
+    const AUDIO_PREFS_KEY = 'arcazooly:backroad:audio'; // The Music and Sounds switches: a setting, not a score.
     const SIM_STEP = 1 / 120;
     const COUNTDOWN = 3; // Seconds of 3-2-1 before the clock starts.
     const START_S = -3; // The car waits this far before the start gate.
@@ -587,8 +701,17 @@
     const fadeEl = document.getElementById('fade');
     const touchScreen = matchMedia('(pointer: coarse)');
     const darkScheme = matchMedia('(prefers-color-scheme: dark)');
+    const trackNameEl = document.getElementById('track-name');
+    const trackInfoEl = document.getElementById('track-info');
+    const soundButton = document.getElementById('sound-toggle');
+    const musicButton = document.getElementById('music-toggle');
+    const sfxButton = document.getElementById('sfx-toggle');
 
-    const track = buildTrack(BACKROAD_TRACKS[0]);
+    let track = null; // The chosen track, built (see getTrack).
+    let trackNo = 0; // Its place in BACKROAD_TRACKS; every page load starts on the first.
+    const builtTracks = [];
+    const sessionBests = {}; // { ms, splits } by track id, for this visit.
+    let soundPrefs = { music: true, sounds: true };
     let hasGL = false;
 
     // 'ready', 'running' (the countdown is part of running), 'paused' or 'over' (finished).
@@ -612,6 +735,9 @@
     let driver = null; // For tests: null, 'auto' or a fixed { gas, brake, steer }.
     let driverOpts;
     let camYaw = 0;
+    let camSlope = 0; // The road's grade ahead of the camera, eased.
+    let lastThud = -9; // Race clock of the last bump sounds, so a scrape doesn't machine-gun.
+    let lastRustle = -9;
     let shake = 0;
     let rollVis = 0;
     let pitchVis = 0;
@@ -639,6 +765,26 @@
 
     const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 
+    function getTrack(k) {
+      if (!builtTracks[k]) builtTracks[k] = buildTrack(BACKROAD_TRACKS[k]);
+      return builtTracks[k];
+    }
+
+    // The id a track's best time is saved under. The first track keeps the game's own, so old bests survive.
+    function bestId(k) {
+      return k === 0 ? GAME : `${GAME}-${BACKROAD_TRACKS[k].id}`;
+    }
+
+    // The road's rise per metre in a direction (a heading) where the car is; 0 on a flat track.
+    function slopeAlong(heading) {
+      return track.hilly ? track.gs[near.i] * Math.cos(heading - near.h) : 0;
+    }
+
+    // 0 on the asphalt, 1 on the grass, blending over the first metre past the edge.
+    function grassAmount() {
+      return clamp(Math.abs(near.d) - track.halfWidth + 0.5, 0, 1);
+    }
+
     // ── Game rules ──
 
     function newRun() {
@@ -659,7 +805,11 @@
       popupUntil = 0;
       raceClock = -COUNTDOWN;
       camYaw = car.heading;
+      camSlope = slopeAlong(camYaw);
       shake = rollVis = pitchVis = 0;
+      lastThud = lastRustle = -9;
+      shownHud = {};
+      backroadAudio.engineOff();
       setState('ready');
       updateHud();
       render();
@@ -669,6 +819,8 @@
       if (!hasGL || state !== 'ready') return;
       setState('running');
       startLoop();
+      backroadAudio.play('beep'); // For "3"; update() sounds the rest of the countdown.
+      backroadAudio.startMusic();
     }
 
     // What the car is told to do this step: the finish brakes it, a test can drive it, or the keys do.
@@ -688,7 +840,11 @@
     }
 
     function update(dt) {
+      const clockBefore = raceClock;
       raceClock += dt;
+      if (clockBefore < 0 && Math.ceil(-raceClock) !== Math.ceil(-clockBefore)) {
+        backroadAudio.play(Math.ceil(-raceClock) > 0 ? 'beep' : 'go');
+      }
       if (raceClock < 0) { // Countdown: the car waits, the camera settles.
         updateVisuals(dt, 0);
         return;
@@ -696,11 +852,14 @@
 
       const input = currentInput();
       lastInput = input;
-      const grass = clamp(Math.abs(near.d) - track.halfWidth + 0.5, 0, 1); // Blends in over the first metre past the edge.
-      stepCar(car, input, grass, dt);
+      const grass = grassAmount();
+      stepCar(car, input, grass, dt, slopeAlong(car.heading));
       const impact = collideCar(car, track, dt);
       shake = Math.max(shake, Math.min(0.4, impact / 30));
       near = trackNearest(track, car.x, car.z, near.i);
+      const wallHit = track.walls.length ? collideWalls(car, track, near) : 0;
+      shake = Math.max(shake, Math.min(0.4, wallHit / 30));
+      bumpSounds(Math.max(car.hitKind === 'solid' ? impact : 0, wallHit));
 
       if (state !== 'over' && resetT < 0) {
         const prev = progress;
@@ -746,6 +905,7 @@
           car = newCar(track.xs[i], track.zs[i], track.hs[i]);
           near = trackNearest(track, car.x, car.z, i);
           camYaw = car.heading;
+          camSlope = slopeAlong(camYaw);
           stuckTime = wrongTime = 0;
           progressMark = progress;
           rollVis = pitchVis = 0;
@@ -764,13 +924,27 @@
       camYaw += wrap(car.heading - camYaw) * (1 - Math.exp(-5 * dt));
       rollVis += (clamp(0.008 * car.ay, -0.08, 0.08) - rollVis) * (1 - Math.exp(-8 * dt));
       pitchVis += (clamp(0.006 * car.ax, -0.06, 0.06) - pitchVis) * (1 - Math.exp(-8 * dt));
+      camSlope += (slopeAlong(camYaw) - camSlope) * (1 - Math.exp(-4 * dt));
       shake = Math.max(grassShake, shake - dt);
+    }
+
+    // A thud for hitting something solid, a rustle for driving through a bush.
+    function bumpSounds(impact) {
+      if (impact >= 1 && raceClock - lastThud > 0.15) {
+        lastThud = raceClock;
+        backroadAudio.play('thud', Math.min(1, impact / 15));
+      }
+      if (car.hitKind === 'bush' && raceClock - lastRustle > 0.4) {
+        lastRustle = raceClock;
+        backroadAudio.play('rustle');
+      }
     }
 
     // Puts the car back on the centre line at its last progress point. R and the touch button call this too.
     function beginReset() {
       if (resetT >= 0 || raceClock < 0 || state !== 'running') return;
       resetT = 0;
+      backroadAudio.play('whoosh');
     }
 
     function passCheckpoint(k) {
@@ -779,6 +953,7 @@
       if (sessionBest && sessionBest.splits[k] != null) delta = raceClock - sessionBest.splits[k];
       popup = { text: `CP ${k + 1} · ${formatTime(raceClock * 1000)}`, delta };
       popupUntil = raceClock + 2;
+      backroadAudio.play(delta != null && delta <= 0 ? 'cp-up' : 'cp');
     }
 
     function finish(ms) {
@@ -787,15 +962,28 @@
       if (best === 0 || ms < best) {
         newBest = true;
         best = ms;
-        bestScore.set(GAME, ms);
+        bestScore.set(bestId(trackNo), ms);
       }
-      if (!sessionBest || ms < sessionBest.ms) sessionBest = { ms, splits: splits.slice() };
+      if (!sessionBest || ms < sessionBest.ms) sessionBest = sessionBests[track.def.id] = { ms, splits: splits.slice() };
       setState('over');
+      backroadAudio.play(newBest ? 'finish-best' : 'finish');
       const result = newBest
         ? `${formatTime(ms)} · new best!`
         : `${formatTime(ms)} · best ${formatTime(best)} (+${((ms - best) / 1000).toFixed(2)})`;
       showMessage('Finished!', result, 'Drive again');
       updateHud();
+    }
+
+    // Switches track (only from ready or the finish screen) and waits at its start gate.
+    function selectTrack(k) {
+      if (state !== 'ready' && state !== 'over') return;
+      const count = BACKROAD_TRACKS.length;
+      trackNo = ((k % count) + count) % count;
+      track = getTrack(trackNo);
+      best = bestScore.get(bestId(trackNo));
+      sessionBest = sessionBests[track.def.id] || null;
+      useTrack(track);
+      newRun();
     }
 
     // ── Controls ──
@@ -827,14 +1015,11 @@
       start();
     }
 
-    // Enter: start, drive again, or restart from a pause.
+    // Enter: start, drive again, or go back to the start line from a pause.
     function enterAction() {
       if (state === 'ready') start();
       else if (state === 'over') again();
-      else if (state === 'paused') {
-        newRun();
-        start();
-      }
+      else if (state === 'paused') newRun();
     }
 
     function resume() {
@@ -849,6 +1034,38 @@
       setState('paused');
       render();
       updateHud();
+    }
+
+    function setSoundPrefs(music, sounds) {
+      soundPrefs = { music, sounds };
+      backroadAudio.setPrefs(soundPrefs);
+      try {
+        localStorage.setItem(AUDIO_PREFS_KEY, JSON.stringify(soundPrefs));
+      } catch {}
+      updateSoundUi();
+    }
+
+    function loadSoundPrefs() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(AUDIO_PREFS_KEY));
+        if (saved) soundPrefs = { music: saved.music !== false, sounds: saved.sounds !== false };
+      } catch {}
+      backroadAudio.setPrefs(soundPrefs);
+      updateSoundUi();
+    }
+
+    // M and the speaker button: everything off, or everything back on if all is off.
+    function toggleMaster() {
+      const on = !soundPrefs.music && !soundPrefs.sounds;
+      setSoundPrefs(on, on);
+    }
+
+    function toggleMusic() {
+      setSoundPrefs(!soundPrefs.music, soundPrefs.sounds);
+    }
+
+    function toggleSounds() {
+      setSoundPrefs(soundPrefs.music, !soundPrefs.sounds);
     }
 
     function startLoop() {
@@ -869,9 +1086,24 @@
       for (let left = dt; left > 0 && (state === 'running' || state === 'over'); left -= SIM_STEP) update(Math.min(left, SIM_STEP));
       render();
       updateHud();
+      soundFrame();
       // After the finish the car brakes to a stop, then the loop rests.
       const moving = state === 'over' && Math.hypot(car.u, car.v) >= 0.1;
       frameId = state === 'running' || moving ? requestAnimationFrame(frame) : 0;
+    }
+
+    // Tells the engine, tyre and grass voices what the car is doing.
+    function soundFrame() {
+      if (state !== 'running') return;
+      backroadAudio.engine({
+        kmh: Math.hypot(car.u, car.v) * 3.6,
+        gas: lastInput.gas > 0,
+        brake: lastInput.brake > 0 && car.u > 0,
+        slip: Math.atan2(car.v, Math.abs(car.u)),
+        grass: grassAmount(),
+        running: true,
+        countdown: raceClock < 0,
+      });
     }
 
     // ── Page ──
@@ -882,12 +1114,15 @@
       overlay.hidden = next === 'running';
       pauseButton.disabled = next === 'ready' || next === 'over';
       pauseButton.textContent = next === 'paused' ? 'Resume' : 'Pause';
+      backroadAudio.setGameState(next);
+      if (next !== 'running') backroadAudio.engineOff();
+      updatePicker();
       if (!hasGL) {
         showMessage('No 3D here', "This browser can't draw 3D graphics (WebGL is off or missing), so Backroad can't run.", 'Start');
         overlayButton.disabled = true;
         newGameButton.disabled = true;
       } else if (next === 'ready') {
-        showMessage('Backroad · Pine Hollow', touchScreen.matches ? 'Tap Start or Gas to start.' : 'Press Enter or ↑ to start.', 'Start');
+        showMessage('Backroad', touchScreen.matches ? 'Tap Start or Gas to start.' : 'Press Enter or ↑ to start.', 'Start');
       } else if (next === 'paused') {
         showMessage('Paused', touchScreen.matches ? 'Tap Resume or Gas to carry on.' : 'Press Space or ↑ to carry on, Enter to restart.', 'Resume');
       }
@@ -897,6 +1132,20 @@
       overlayTitle.textContent = title;
       overlayText.textContent = text;
       overlayButton.textContent = button;
+    }
+
+    function updatePicker() {
+      trackNameEl.textContent = track.name;
+      const time = best ? `Best ${formatTime(best)}` : 'No time yet';
+      trackInfoEl.textContent = `${track.def.blurb} · ${(track.length / 1000).toFixed(1)} km · ${time}`;
+    }
+
+    function updateSoundUi() {
+      musicButton.setAttribute('aria-pressed', String(soundPrefs.music));
+      sfxButton.setAttribute('aria-pressed', String(soundPrefs.sounds));
+      const muted = !soundPrefs.music && !soundPrefs.sounds;
+      soundButton.toggleAttribute('data-muted', muted);
+      soundButton.setAttribute('aria-label', muted ? 'Unmute' : 'Mute');
     }
 
     // Writes to the page only what changed since the last call.
@@ -977,11 +1226,20 @@
       renderScene({
         car, camYaw, rollVis, pitchVis, shake, clock: raceClock,
         braking: lastInput.brake > 0 && car.u > 0.5,
+        carY: carHeight(track, near, car.x, car.z),
+        slope: slopeAlong(car.heading),
+        camSlope,
         dark: sky,
       });
     }
 
     // ── Input ──
+
+    // Browsers only allow sound after the player does something. Captured, so this runs
+    // before the game's own handlers (pointerup too: on touch screens that's what counts).
+    for (const type of ['keydown', 'pointerdown', 'pointerup', 'click']) {
+      addEventListener(type, () => backroadAudio.unlock(), true);
+    }
 
     addEventListener('keydown', (e) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -1006,6 +1264,10 @@
         beginReset();
       } else if (e.code === 'Escape') {
         pause();
+      } else if (e.code === 'KeyT') {
+        selectTrack(trackNo + 1);
+      } else if (e.code === 'KeyM') {
+        toggleMaster();
       }
     });
 
@@ -1046,17 +1308,26 @@
     overlayButton.addEventListener('click', primaryAction);
     pauseButton.addEventListener('click', () => (state === 'running' ? pause() : resume()));
     newGameButton.addEventListener('click', newRun);
+    document.getElementById('track-prev').addEventListener('click', () => selectTrack(trackNo - 1));
+    document.getElementById('track-next').addEventListener('click', () => selectTrack(trackNo + 1));
+    soundButton.addEventListener('click', toggleMaster);
+    musicButton.addEventListener('click', toggleMusic);
+    sfxButton.addEventListener('click', toggleSounds);
 
     // Pause when the player looks away, and forget keys that were held then.
     function lookAway() {
       for (const set of Object.values(held)) set.clear();
+      backroadAudio.setAway(true);
+      backroadAudio.engineOff();
       pause();
     }
 
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) lookAway();
+      else backroadAudio.setAway(false);
     });
     addEventListener('blur', lookAway);
+    addEventListener('focus', () => backroadAudio.setAway(false));
 
     darkScheme.addEventListener('change', () => {
       readSky();
@@ -1064,7 +1335,10 @@
     });
     addEventListener('resize', fitView);
 
-    hasGL = initRenderer(canvas, track);
+    hasGL = initRenderer(canvas);
+    track = getTrack(0);
+    useTrack(track);
+    loadSoundPrefs();
     readSky();
     newRun();
     fitView();
@@ -1079,6 +1353,7 @@
         for (let n = Math.round(seconds * 120); n > 0 && (state === 'running' || state === 'over'); n--) update(SIM_STEP);
         updateHud();
         render();
+        soundFrame();
       },
       runUntil(fn, maxSeconds = 300) {
         for (let n = Math.round(maxSeconds * 120); n > 0 && (state === 'running' || state === 'over'); n--) {
@@ -1100,24 +1375,50 @@
         car.u = kmh / 3.6;
         near = trackNearest(track, car.x, car.z, i);
         camYaw = car.heading;
+        camSlope = slopeAlong(camYaw);
         if (moveProgress) progress = progressMark = s;
         stuckTime = wrongTime = 0;
         render();
       },
       reset: beginReset,
       read() {
-        const grass = clamp(Math.abs(near.d) - track.halfWidth + 0.5, 0, 1);
+        const grass = grassAmount();
         return {
           state, clock: raceClock, timeText: formatTime(state === 'over' ? finishMs : Math.max(0, raceClock) * 1000),
           kmh: Math.hypot(car.u, car.v) * 3.6, s: near.s, d: near.d, offEdge: near.offEdge, progress, nextCp,
           splits: splits.slice(), resets, wrongWay: wrongTime > WRONG_TIME,
           popupText: popup && raceClock < popupUntil ? popup.text : '', finishMs, best,
           heading: car.heading, roadHeading: near.h, grass,
+          y: carHeight(track, near, car.x, car.z), slope: slopeAlong(car.heading),
+          trackId: track.def.id, bestId: bestId(trackNo),
         };
       },
-      track: {
-        length: track.length, checkpoints: track.checkpoints, warnings: track.warnings, items: track.items,
-        pieces: track.pieces.map(({ start, len, k, R, angle }) => ({ start, len, k, R, angle })),
+      get track() {
+        const bends = track.pieces.filter((p) => p.user && p.k);
+        return {
+          id: track.def.id, name: track.name, length: track.length, checkpoints: track.checkpoints,
+          warnings: track.warnings, items: track.items,
+          pieces: track.pieces.map(({ start, len, k, R, angle }) => ({ start, len, k, R, angle })),
+          hilly: track.hilly, bridges: track.bridges, walls: track.walls,
+          maxGrade: track.gs.reduce((max, g) => Math.max(max, Math.abs(g)), 0),
+          turns: bends.length, hairpins: bends.filter((p) => p.R <= 25 && p.angle >= 150).length,
+        };
+      },
+      selectTrack,
+      trackNo: () => trackNo,
+      pause,
+      resume,
+      gesture: () => backroadAudio.unlock(),
+      audio: () => backroadAudio.info(),
+      sounds: () => backroadAudio.info().log.map((entry) => entry.name),
+      clearSounds: () => backroadAudio.clearLog(),
+      // km/h of a scratch car after `seconds` on a straight of the given grade (0.08 is 8 % uphill).
+      stepCarOnly(grade, input, seconds, startKmh = 0) {
+        const scratch = newCar(0, 0, 0);
+        scratch.u = startKmh / 3.6;
+        const held = { gas: input.gas || 0, brake: input.brake || 0, steer: input.steer || 0 };
+        for (let n = Math.round(seconds * 120); n > 0; n--) stepCar(scratch, held, 0, SIM_STEP, grade);
+        return Math.hypot(scratch.u, scratch.v) * 3.6;
       },
     };
   </script>

@@ -12,7 +12,8 @@ backroad/           Backroad: a low-poly 3D time trial, split into several scrip
   track.js          builds the road, scenery and ground from a track file
   car.js            car physics and collisions
   render.js         the WebGL drawing
-  tracks/           one data file per track (pine-hollow.js)
+  audio.js          synthesized sound effects and music (Web Audio, no files)
+  tracks/           one data file per track (pine-hollow.js, kestrel-pass.js)
 ```
 
 Open `index.html` in a browser, or serve the folder with any static server (for example `python3 -m http.server`).
@@ -38,8 +39,27 @@ A card whose best score is a time in milliseconds (lower is better) also gets `d
 
 ## Adding a Backroad track
 
-A track is one data file in `backroad/tracks/`, like `pine-hollow.js`: it pushes an object onto `BACKROAD_TRACKS` with a name, a seed,
-the road (a list of `straight` and `turn` pieces), checkpoint distances, placed scenery and scatter rules.
-Copy `pine-hollow.js`, change the data, and load it with one more `<script src="tracks/<name>.js">` line in `backroad/index.html`
-(the game drives `BACKROAD_TRACKS[0]`, the first one loaded). When the page loads, the console lists any road crossings, scenery too close
-to the road, or bad values.
+A track is one data file in `backroad/tracks/`, like `pine-hollow.js`: it pushes an object onto `BACKROAD_TRACKS` with an id, a name,
+a short `blurb` (shown in the picker), a width, a seed, the road (a list of `straight` and `turn` pieces), checkpoint distances,
+placed scenery and scatter rules. Copy `pine-hollow.js` (or `kestrel-pass.js` for a hilly one), change the data, and load it with one
+more `<script src="tracks/<name>.js">` line in `backroad/index.html`.
+
+Every loaded track appears in the picker on the start and finish screens, in load order; the page opens on the first.
+Each keeps its own best time: the first one as `backroad`, every later one as `backroad-<track id>`
+(saved as `arcazooly:backroad-<track id>:best`). Add a `game-best` line for it to the Backroad card in `index.html`.
+Don't reorder the first track or change an id once released, or saved times are lost.
+
+### Elevation
+
+A track is flat unless a road piece has a `grade`. These fields are for hilly tracks:
+
+- `grade` on a road piece: percent, positive uphill, at most 10. Grades are blended over 61 m, and the start gate is at height 0.
+- `bridges: [{ at: s }]`: where the road passes over itself, `s` metres along the upper road. The two roads must cross
+  at 60° or more with at least 7 m of headroom. Parapets, the wing walls at their ends, the arch and the piers are added for you.
+- `walls: [{ from, to, side, offset }]`: a stone wall beside the road (`side` is `left` or `right`, `offset` metres past
+  the edge, 1.5 by default).
+- `drops: [[from, to], …]`: stretches where the ground beside the road falls away.
+
+Stacked switchback legs need to be 40 m or more apart, and a downhill hairpin needs 80 m of straight before it.
+When a track is first built (the first one as the page loads, the others when picked), the console lists any road crossings,
+scenery too close to the road or on a wall, too-steep grades, tight bridges or bad values.

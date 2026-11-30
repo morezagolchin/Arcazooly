@@ -12,12 +12,14 @@ const CAR = {
   steerMax: 0.55, steerFade: 31, steerRate: 3.5, steerReturn: 6,
   radius: 0.9, circleOffset: 1.1, // two collision circles at ±1.1 m along the car
   bounce: 0.2, bushDrag: 2.5,
+  slopeGain: 1.5, // gravity along the road, made 1.5× stronger than real so hills are felt
 };
 const WHEELBASE = CAR.a + CAR.b;
 function newCar(x, z, heading) { return { x, z, heading, u: 0, v: 0, r: 0, steer: 0, ax: 0, ay: 0, slip: 0 }; }
 function steerLimit(u) { return CAR.steerMax / (1 + (u / CAR.steerFade) ** 2); }
 // u forward, v right (m/s), r yaw rate (rad/s, + = turning right). input {gas, brake, steer}; grass 0..1.
-function stepCar(car, input, grass, dt) {
+// slope: the road's rise per metre in the car's forward direction (+ uphill); 0 on a flat track.
+function stepCar(car, input, grass, dt, slope = 0) {
   const target = Math.max(-1, Math.min(1, input.steer));
   const rate = target === 0 || Math.sign(target) !== Math.sign(car.steer) ? CAR.steerReturn : CAR.steerRate;
   const diff = target - car.steer;
@@ -51,6 +53,7 @@ function stepCar(car, input, grass, dt) {
     yawAcc += Math.max(-CAR.assistMax, Math.min(CAR.assistMax, CAR.assist * extra)) * Math.sign(u);
   }
   let nu = u + (fx + v * r) * dt, nv = v + (fy - u * r) * dt, nr2 = r + yawAcc * dt;
+  if (slope) nu -= CAR.gravity * CAR.slopeGain * slope * dt; // Hills: skipped entirely when flat.
   const w = Math.max(0, Math.min(1, (Math.hypot(nu, nv) - 1.5) / 3)); // low speed: blend to a kinematic car
   if (w < 1) { const rk = (nu * Math.tan(delta)) / WHEELBASE; nr2 = w * nr2 + (1 - w) * rk; nv = w * nv + (1 - w) * rk * CAR.b; }
   if (Math.abs(nu) < 0.05 && !input.gas && !input.brake) nu = 0;
@@ -70,6 +73,7 @@ function collideCar(car, track, dt) {
   const sh = Math.sin(car.heading), ch = Math.cos(car.heading);
   const f = [sh, -ch], rt = [ch, sh];
   let hit = 0;
+  car.hitKind = '';
   for (const side of [1, -1]) {
     const cx = car.x + f[0] * CAR.circleOffset * side;
     const cz = car.z + f[1] * CAR.circleOffset * side;
@@ -87,6 +91,7 @@ function collideCar(car, track, dt) {
             const k = Math.exp(-CAR.bushDrag * dt);
             car.u *= k; car.v *= k;
             hit = Math.max(hit, 0.5);
+            if (!car.hitKind) car.hitKind = 'bush';
             continue;
           }
           const n = dist > 1e-6 ? [dx / dist, dz / dist] : [-f[0] * side, -f[1] * side];
@@ -105,12 +110,85 @@ function collideCar(car, track, dt) {
             car.u = V[0] * f[0] + V[1] * f[1];
             car.v = V[0] * rt[0] + V[1] * rt[1];
             hit = Math.max(hit, Math.hypot(V[0] - before[0], V[1] - before[1]));
+            car.hitKind = 'solid';
           }
         }
       }
     }
   }
   return hit;
+}
+
+// Keeps the car out of stone walls, parapets, wing walls and the blocks of a bridge (track.walls).
+// All are solid shapes in the world with rounded corners, so the car is only ever pushed back the
+// way it came in. Only stonework at the car's own height counts, so a parapet overhead never
+// touches the road below. The response is the same as a rock's: a scrape keeps most of the speed.
+function collideWalls(car, track, near) {
+  let hit = 0;
+  const level = track.ys[near.i];
+  for (const w of track.walls) {
+    if (w.box && level > w.y + 4) continue; // A bridge's blocks stand under its deck.
+    for (const side of [1, -1]) {
+      const sh = Math.sin(car.heading), ch = Math.cos(car.heading);
+      const cx = car.x + sh * CAR.circleOffset * side, cz = car.z - ch * CAR.circleOffset * side;
+      const push = w.box ? boxPush(w.box, cx, cz) : linePush(w, cx, cz, level);
+      if (!push) continue;
+      const [nx, nz, depth] = push; // The way the car is pushed, and how far.
+      car.x += nx * depth; car.z += nz * depth;
+      const f = [sh, -ch], rt = [ch, sh];
+      let V = [car.u * f[0] + car.v * rt[0], car.u * f[1] + car.v * rt[1]];
+      const vn = V[0] * nx + V[1] * nz;
+      if (vn < 0) {
+        const speed = Math.hypot(V[0], V[1]);
+        const impact = Math.max(0, Math.min(1, -vn / Math.max(speed, 1e-6)));
+        const before = V;
+        const tx = V[0] - vn * nx, tz = V[1] - vn * nz;
+        const keep = 1 - 0.8 * impact;
+        V = [tx * keep - CAR.bounce * vn * nx, tz * keep - CAR.bounce * vn * nz];
+        car.r *= 0.3;
+        car.u = V[0] * f[0] + V[1] * f[1];
+        car.v = V[0] * rt[0] + V[1] * rt[1];
+        hit = Math.max(hit, Math.hypot(V[0] - before[0], V[1] - before[1]));
+      }
+    }
+  }
+  return hit;
+}
+
+// How a car circle at (x, z) must move to clear a wall's middle line: [nx, nz, depth], or null.
+function linePush(wall, x, z, level) {
+  const reach = CAR.radius + wall.T / 2;
+  const pts = wall.pts;
+  let best = reach, bx = 0, bz = 0;
+  for (let k = 0; k + 1 < pts.length; k++) {
+    const [ax, az, ay] = pts[k];
+    if (Math.abs(ay - level) > 4) continue;
+    if (Math.abs(ax - x) > 20 || Math.abs(az - z) > 20) continue; // Segments are shorter than this.
+    const dx = pts[k + 1][0] - ax, dz = pts[k + 1][1] - az;
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
+    const ex = x - ax - dx * t, ez = z - az - dz * t;
+    const dist = Math.hypot(ex, ez);
+    if (dist < best) { best = dist; bx = ex; bz = ez; }
+  }
+  return best < reach && best > 1e-6 ? [bx / best, bz / best, reach - best] : null;
+}
+
+// The same for a solid block: { x, z, h, halfLength (along heading h), halfWidth }.
+function boxPush(box, x, z) {
+  const fx = Math.sin(box.h), fz = -Math.cos(box.h);
+  const a = (x - box.x) * fx + (z - box.z) * fz; // Along the block…
+  const l = (x - box.x) * -fz + (z - box.z) * fx; // …and across it.
+  const ea = a - Math.max(-box.halfLength, Math.min(box.halfLength, a));
+  const el = l - Math.max(-box.halfWidth, Math.min(box.halfWidth, l));
+  let dist = Math.hypot(ea, el), na, nl;
+  if (dist >= CAR.radius) return null;
+  if (dist > 1e-6) { na = ea / dist; nl = el / dist; } else { // Centre inside: out by the nearest face.
+    const toEnd = box.halfLength - Math.abs(a), toSide = box.halfWidth - Math.abs(l);
+    na = toEnd < toSide ? Math.sign(a) || 1 : 0;
+    nl = toEnd < toSide ? 0 : Math.sign(l) || 1;
+    dist = -Math.min(toEnd, toSide);
+  }
+  return [na * fx - nl * fz, na * fz + nl * fx, CAR.radius - dist];
 }
 
 // Target speeds along the road for the autopilot, cached per grip and braking.
@@ -120,7 +198,11 @@ function speedProfile(track, grip, brake) {
   if (track.profiles[key]) return track.profiles[key];
   const v = new Float64Array(track.N);
   for (let i = 0; i < track.N; i++) v[i] = Math.min(60, Math.sqrt((grip * 9.81) / Math.max(Math.abs(track.ks[i]), 1e-4)));
-  for (let i = track.N - 2; i >= 0; i--) v[i] = Math.min(v[i], Math.sqrt(v[i + 1] * v[i + 1] + 2 * brake * 1));
+  for (let i = track.N - 2; i >= 0; i--) {
+    // Downhill, gravity eats into the braking (and uphill it helps).
+    const decel = track.hilly ? Math.max(1, brake + CAR.gravity * CAR.slopeGain * (track.ys[i + 1] - track.ys[i])) : brake;
+    v[i] = Math.min(v[i], Math.sqrt(v[i + 1] * v[i + 1] + 2 * decel * 1));
+  }
   track.profiles[key] = v;
   return v;
 }
@@ -144,4 +226,4 @@ function autopilotInput(car, near, track, opts = { grip: 0.7, brake: 5 }) {
   return { gas, brake, steer };
 }
 
-if (typeof module !== 'undefined') module.exports = { CAR, WHEELBASE, newCar, steerLimit, stepCar, collideCar, autopilotInput };
+if (typeof module !== 'undefined') module.exports = { CAR, WHEELBASE, newCar, steerLimit, stepCar, collideCar, collideWalls, autopilotInput };

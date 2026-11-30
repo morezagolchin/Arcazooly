@@ -1,6 +1,7 @@
 // Backroad renderer: low-poly flat-shaded WebGL (the same look and shaders as Glider).
-// Needs track.js (seededRandom, groundY, smoothstep, hashCell…) and car.js (steerLimit) loaded first.
-// initRenderer(canvas, track) builds the world once; renderScene(view) draws one frame.
+// Needs track.js (seededRandom, groundY, trackIndex, DECK_HALF…) and car.js (steerLimit) loaded first.
+// initRenderer(canvas) sets up WebGL, useTrack(track) builds (or reuses) a track's world,
+// and renderScene(view) draws one frame.
 
 // ── Maths (copied from Glider) ──
 
@@ -96,6 +97,9 @@ const PALETTE = {
   pine2: hex('#4b8a5c'),
   stone: hex('#a29d94'),
   stone2: hex('#8d8a84'),
+  arch: hex('#7d766b'),
+  ashlar: hex('#bcb19d'), // Warm stone for walls and bridges.
+  ashlar2: hex('#ada28f'),
   asphalt: hex('#6e6b70'),
   asphalt2: hex('#68656b'),
   edgeLine: hex('#ecebe4'),
@@ -128,6 +132,9 @@ const SKIES = {
 const SUN_DIR = normalize([-0.45, 0.8, 0.4]);
 const TILE = 128; // World tiles are 128 m square.
 const FOG_END_MARGIN = 91; // Half a tile's diagonal.
+const PEAK_SHRINK = 0.8; // How far in the distant peaks are drawn (see renderScene).
+// How much of its own colour stonework keeps in shadow, so it stays grey stone and not charcoal.
+const STONE_GLOW = { light: 0.55, dark: 0.15 };
 
 // ── Meshes ──
 
@@ -360,12 +367,13 @@ function bake(dst, src, m) {
 
 // ── Ground ──
 
-function groundColor(a, b, c, n, seed) {
+// `lift` is how far the triangle stands above the height the ground was shaped around.
+function groundColor(a, b, c, n, seed, lift, snowLine) {
   const y = (a[1] + b[1] + c[1]) / 3;
   const twin = seed < 0.5;
-  if (y > 40 && n[1] > 0.55) return PALETTE.snow;
+  if (y > snowLine && n[1] > 0.55) return PALETTE.snow;
   if (n[1] < 0.74) return twin ? PALETTE.rock : PALETTE.rock2;
-  if (y < 0.6) return twin ? PALETTE.grass : PALETTE.grass2;
+  if (lift < 0.6) return twin ? PALETTE.grass : PALETTE.grass2;
   return twin ? PALETTE.slope : PALETTE.slope2;
 }
 
@@ -410,7 +418,9 @@ let gl = null;
 let program = null;
 let attribs = {};
 let uniforms = {};
-let world = null; // { tiles: [{ mesh, cx, cz }], car: {...meshes} }
+let carParts = null; // The car's meshes, shared by every track.
+let world = null; // The current track's { tiles: [{ mesh, x, z }], peaks }.
+const worlds = new Map(); // Built worlds by track id, so switching back is instant.
 
 function setupGL() {
   const compile = (type, source) => {
@@ -456,6 +466,121 @@ function drawMesh(mesh, model, { glow = 0, alpha = 1 } = {}) {
   gl.drawArrays(gl.TRIANGLES, 0, mesh.count);
 }
 
+// ── Stonework ──
+
+// A point beside the road: sample i, `lat` metres to the right, at height y.
+function roadPoint(track, i, lat, y) {
+  return [track.xs[i] + Math.cos(track.hs[i]) * lat, y, track.zs[i] + Math.sin(track.hs[i]) * lat];
+}
+
+// Stone walls and parapets, in 2 m blocks that follow the road. (Abutments are the bridge itself.)
+function buildWalls(track, tileFor) {
+  const { ys, hs } = track;
+  for (const w of track.walls) {
+    if (w.kind === 'abutment') continue; // Drawn by buildBridges.
+    if (w.kind === 'wing') {
+      buildWing(track, w, tileFor);
+      continue;
+    }
+    const top = w.kind === 'parapet' ? 0.7 : 0.8;
+    for (let s = w.from; s < w.to - 0.01; s += 2) {
+      const i = trackIndex(track, s), j = trackIndex(track, Math.min(w.to, s + 2));
+      if (i === j) continue;
+      const data = tileFor(track.xs[i], track.zs[i]);
+      // Inner and outer bottom and top corners at both ends.
+      const end = (k) => [w.W, w.W + w.T].flatMap((lat) => [roadPoint(track, k, w.sign * lat, ys[k] - 0.3), roadPoint(track, k, w.sign * lat, ys[k] + top)]);
+      const [a0, a1, a2, a3] = end(i);
+      const [b0, b1, b2, b3] = end(j);
+      const color = hash(i, w.sign, 31) < 0.5 ? PALETTE.ashlar : PALETTE.ashlar2;
+      const right = [w.sign * Math.cos(hs[i]), 0, w.sign * Math.sin(hs[i])]; // Away from the road.
+      addFlat(data, a1, a3, b3, b1, PALETTE.ashlar, [0, 1, 0]);
+      addFlat(data, a0, a1, b1, b0, color, [-right[0], 0, -right[2]]);
+      addFlat(data, a2, a3, b3, b2, color, right);
+      const forward = [Math.sin(hs[i]), 0, -Math.cos(hs[i])];
+      if (s === w.from) addFlat(data, a0, a1, a3, a2, color, [-forward[0], 0, -forward[2]]);
+      if (s + 2 >= w.to - 0.01) addFlat(data, b0, b1, b3, b2, color, forward);
+    }
+  }
+}
+
+// A wall across the end of a parapet, standing on the ground wherever that has fallen to.
+function buildWing(track, w, tileFor) {
+  const { xs, zs, ys, hs } = track;
+  const i = trackIndex(track, w.from);
+  const forward = [Math.sin(hs[i]), 0, -Math.cos(hs[i])];
+  const out = [w.sign * Math.cos(hs[i]), 0, w.sign * Math.sin(hs[i])];
+  const top = ys[i] + 0.7;
+  const end = track.halfWidth + SHOULDER + 1;
+  // A corner `lat` metres out, on the near (-1) or far (1) face.
+  const corner = (lat, face, y) => {
+    const p = roadPoint(track, i, w.sign * lat, y);
+    return [p[0] + forward[0] * face * (w.T / 2), y, p[2] + forward[2] * face * (w.T / 2)];
+  };
+  const foot = (lat) => Math.min(ys[i], groundY(track, xs[i] + out[0] * lat, zs[i] + out[2] * lat)) - 0.5;
+  for (let lat = w.W; lat < end - 0.01; lat += 2) {
+    const next = Math.min(end, lat + 2);
+    const data = tileFor(xs[i], zs[i]);
+    const color = hash(Math.round(lat), w.sign, 33) < 0.5 ? PALETTE.ashlar : PALETTE.ashlar2;
+    for (const face of [-1, 1]) {
+      addFlat(data, corner(lat, face, foot(lat)), corner(lat, face, top), corner(next, face, top), corner(next, face, foot(next)),
+        color, [forward[0] * face, 0, forward[2] * face]);
+    }
+    addFlat(data, corner(lat, -1, top), corner(lat, 1, top), corner(next, 1, top), corner(next, -1, top), PALETTE.ashlar, [0, 1, 0]);
+    if (next === end) addFlat(data, corner(end, -1, foot(end)), corner(end, 1, foot(end)), corner(end, 1, top), corner(end, -1, top), color, out);
+  }
+}
+
+// A stone body under each bridge deck, with a half-ellipse arch over the road below.
+function buildBridges(track, tileFor) {
+  const { ys, hs, halfWidth } = track;
+  const side = halfWidth + 0.6;
+  for (const b of track.bridges) {
+    const crown = b.deckY - DECK_THICK;
+    const foot = b.lowY - 2;
+    const data = tileFor(b.x, b.z);
+    const arch = (a) => crown - ARCH_RISE + ARCH_RISE * Math.sqrt(Math.max(0, 1 - (a / ARCH_HALF) ** 2));
+    for (let a = -DECK_HALF; a < DECK_HALF; a += 2) { // a: metres along the deck from the crossing.
+      const i = b.i + a, j = b.i + a + 2;
+      const open = Math.abs(a + 1) < ARCH_HALF;
+      const y0 = open ? arch(a) : foot, y1 = open ? arch(a + 2) : foot;
+      for (const sign of [-1, 1]) {
+        const out = [sign * Math.cos(hs[i]), 0, sign * Math.sin(hs[i])];
+        addFlat(data, roadPoint(track, i, sign * side, y0), roadPoint(track, i, sign * side, ys[i] + 0.03),
+          roadPoint(track, j, sign * side, ys[j] + 0.03), roadPoint(track, j, sign * side, y1), PALETTE.ashlar, out);
+      }
+      if (open) {
+        addFlat(data, roadPoint(track, i, -side, y0), roadPoint(track, i, side, y0),
+          roadPoint(track, j, side, y1), roadPoint(track, j, -side, y1), PALETTE.arch, [0, -1, 0]);
+      }
+    }
+    // The faces of the two piers, looking into the opening.
+    for (const sign of [-1, 1]) {
+      const i = b.i + sign * ARCH_HALF;
+      const into = [-sign * Math.sin(hs[i]), 0, sign * Math.cos(hs[i])];
+      addFlat(data, roadPoint(track, i, -side, foot), roadPoint(track, i, side, foot),
+        roadPoint(track, i, side, crown - ARCH_RISE), roadPoint(track, i, -side, crown - ARCH_RISE), PALETTE.ashlar2, into);
+    }
+  }
+}
+
+// A ring of distant snow-capped peaks. It travels with the camera, so it never gets closer.
+function buildPeaks(track) {
+  const data = [];
+  let low = Infinity;
+  for (const y of track.ys) low = Math.min(low, y);
+  const base = low - 30;
+  for (let k = 0; k < 24; k++) {
+    const angle = ((k + hash(k, 2, 41) * 0.6) / 24) * Math.PI * 2;
+    const x = Math.cos(angle) * 330, z = Math.sin(angle) * 330;
+    const height = 90 + 70 * hash(k, 0, 41), radius = 70 + 35 * hash(k, 1, 41);
+    const turn = hash(k, 3, 41) * Math.PI;
+    addCone(data, x, base, z, radius, height, 6, [PALETTE.rock, PALETTE.rock2], turn);
+    // The snow cap: the top 35 %, a hair wider so it sits over the rock.
+    addCone(data, x, base + height * 0.65, z, radius * 0.36, height * 0.355, 6, [PALETTE.snow], turn);
+  }
+  return upload(data);
+}
+
 // ── World ──
 
 // Builds everything that never moves, baked in world space into 128 m tiles.
@@ -467,12 +592,13 @@ function buildWorld(track) {
     if (!tileData.has(key)) tileData.set(key, { data: [], cx, cz });
     return tileData.get(key).data;
   };
-  const { xs, zs, hs, ks, ss, N, halfWidth: hw } = track;
+  const { xs, ys, zs, hs, ks, gs, ss, N, halfWidth: hw } = track;
   const up = [0, 1, 0];
 
   // Terrain: each 10 m cell is split along one diagonal or the other.
   const g = track.groundGrid;
-  const node = (ix, iz) => [g.x0 + ix * g.cell, g.height[iz * g.nx + ix], g.z0 + iz * g.cell];
+  // A fourth number: the road height the ground there is shaped around (0 on flat tracks).
+  const node = (ix, iz) => [g.x0 + ix * g.cell, g.height[iz * g.nx + ix], g.z0 + iz * g.cell, g.base ? g.base[iz * g.nx + ix] : 0];
   for (let iz = 0; iz < g.nz - 1; iz++) {
     for (let ix = 0; ix < g.nx - 1; ix++) {
       const p00 = node(ix, iz), p10 = node(ix + 1, iz), p01 = node(ix, iz + 1), p11 = node(ix + 1, iz + 1);
@@ -481,7 +607,8 @@ function buildWorld(track) {
       tris.forEach(([a, b, c], k) => {
         let n = normalize(cross(sub(b, a), sub(c, a)));
         if (n[1] < 0) n = [-n[0], -n[1], -n[2]];
-        addTri(data, a, b, c, groundColor(a, b, c, n, hash(ix, iz, 5 + k)), up);
+        const lift = (a[1] + b[1] + c[1]) / 3 - (a[3] + b[3] + c[3]) / 3;
+        addTri(data, a, b, c, groundColor(a, b, c, n, hash(ix, iz, 5 + k), lift, g.snowLine), up);
       });
       // A few pines on the far hills, for scale. They have no collision.
       const d = g.dist[iz * g.nx + ix];
@@ -492,11 +619,10 @@ function buildWorld(track) {
     }
   }
 
-  // Road. Points on the road at sample i, sideways by `lat` metres.
-  const at = (i, lat) => [xs[i] + Math.cos(hs[i]) * lat, 0, zs[i] + Math.sin(hs[i]) * lat];
+  // Road: strips between samples, `y` metres above the road's height.
   const band = (i0, i1, latA, latB, y, color) => {
-    const a = at(i0, latA), b = at(i0, latB), c = at(i1, latB), d = at(i1, latA);
-    for (const p of [a, b, c, d]) p[1] = y;
+    const a = roadPoint(track, i0, latA, ys[i0] + y), b = roadPoint(track, i0, latB, ys[i0] + y);
+    const c = roadPoint(track, i1, latB, ys[i1] + y), d = roadPoint(track, i1, latA, ys[i1] + y);
     addFlat(tileFor(a[0], a[2]), a, b, c, d, color, up);
   };
   for (let i = 0; i + 2 < N; i += 2) {
@@ -519,16 +645,27 @@ function buildWorld(track) {
   const gateMeshes = { start: gateMesh(hw, 'start'), cp: gateMesh(hw, 'cp'), finish: gateMesh(hw, 'start') };
   for (const gate of track.gates) {
     const i = Math.max(0, Math.min(N - 1, Math.round(gate.s + 60)));
-    bake(tileFor(xs[i], zs[i]), gateMeshes[gate.kind], place(xs[i], 0, zs[i], -hs[i]));
+    bake(tileFor(xs[i], zs[i]), gateMeshes[gate.kind], place(xs[i], ys[i], zs[i], -hs[i]));
     if (gate.kind === 'cp') continue;
     const f = [Math.sin(hs[i]), -Math.cos(hs[i])], r = [Math.cos(hs[i]), Math.sin(hs[i])];
     for (let q = 0; q < 8; q++) {
       const l0 = -hw + (q * 2 * hw) / 8, l1 = -hw + ((q + 1) * 2 * hw) / 8;
-      const corner = (lat, depth) => [xs[i] + r[0] * lat + f[0] * depth, 0.075, zs[i] + r[1] * lat + f[1] * depth];
+      const corner = (lat, depth) => [xs[i] + r[0] * lat + f[0] * depth, ys[i] + 0.075 + depth * gs[i], zs[i] + r[1] * lat + f[1] * depth];
       const color = q % 2 ? PALETTE.stripeDark : PALETTE.stripeLight;
       addFlat(tileFor(xs[i], zs[i]), corner(l0, -0.6), corner(l1, -0.6), corner(l1, 0.6), corner(l0, 0.6), color, up);
     }
   }
+
+  // Stonework goes in its own meshes, because it's lit a little differently.
+  const stoneData = new Map();
+  const stoneFor = (x, z) => {
+    const cx = Math.floor(x / TILE), cz = Math.floor(z / TILE);
+    const key = `${cx},${cz}`;
+    if (!stoneData.has(key)) stoneData.set(key, { data: [], cx, cz });
+    return stoneData.get(key).data;
+  };
+  buildWalls(track, stoneFor);
+  buildBridges(track, stoneFor);
 
   // Scenery: three seeded variants of each model, baked at each item's spot.
   const rnd = seededRandom(track.def.seed + 4242);
@@ -547,25 +684,24 @@ function buildWorld(track) {
   }
 
   const tiles = [];
-  for (const { data, cx, cz } of tileData.values()) {
-    tiles.push({ mesh: upload(data), x: (cx + 0.5) * TILE, z: (cz + 0.5) * TILE });
+  for (const [map, stone] of [[tileData, false], [stoneData, true]]) {
+    for (const { data, cx, cz } of map.values()) {
+      tiles.push({ mesh: upload(data), x: (cx + 0.5) * TILE, z: (cz + 0.5) * TILE, stone });
+    }
   }
   return tiles;
 }
 
-// Sets up WebGL and builds the world. Returns false when the browser has no WebGL.
-function initRenderer(canvas, track) {
+// Sets up WebGL and the car. Returns false when the browser has no WebGL.
+function initRenderer(canvas) {
   gl = canvas.getContext('webgl', { antialias: true });
   if (!gl) return false;
   try {
     setupGL();
     const parts = carMeshes();
-    world = {
-      tiles: buildWorld(track),
-      car: {
-        body: upload(parts.body), head: upload(parts.head), tailOff: upload(parts.tailOff),
-        tailOn: upload(parts.tailOn), wheel: upload(parts.wheel), shadow: upload(parts.shadow),
-      },
+    carParts = {
+      body: upload(parts.body), head: upload(parts.head), tailOff: upload(parts.tailOff),
+      tailOn: upload(parts.tailOn), wheel: upload(parts.wheel), shadow: upload(parts.shadow),
     };
   } catch (error) {
     console.error(error);
@@ -575,9 +711,19 @@ function initRenderer(canvas, track) {
   return true;
 }
 
+// Makes a track the one that's drawn, building its world the first time.
+function useTrack(track) {
+  if (!gl) return;
+  if (!worlds.has(track.def.id)) {
+    worlds.set(track.def.id, { tiles: buildWorld(track), peaks: track.hilly ? buildPeaks(track) : null });
+  }
+  world = worlds.get(track.def.id);
+}
+
 // ── Drawing ──
 
-// view: { car: {x, z, heading, steer, u, v}, camYaw, rollVis, pitchVis, shake, clock, braking, dark }
+// view: { car: {x, z, heading, steer, u, v}, carY, slope, camYaw, camSlope, rollVis, pitchVis, shake, clock, braking, dark }
+// carY is the road height under the car; slope and camSlope are rise per metre ahead of the car and camera.
 function renderScene(view) {
   if (!gl || !world) return;
   const sky = view.dark ? SKIES.dark : SKIES.light;
@@ -592,19 +738,24 @@ function renderScene(view) {
   const k = Math.max(0, Math.min(1, speed / 44));
   const fx = Math.sin(view.camYaw), fz = -Math.cos(view.camYaw);
   const sh = view.shake;
+  const y = view.carY;
   const eye = [
     c.x - fx * (6.2 + 2 * k) + sh * Math.sin(view.clock * 61),
-    2.4 + 0.6 * k + sh * Math.sin(view.clock * 47 + 1),
+    y + 2.4 + 0.6 * k - (6.2 + 2 * k) * view.camSlope + sh * Math.sin(view.clock * 47 + 1),
     c.z - fz * (6.2 + 2 * k),
   ];
-  const target = [c.x + fx * 6, 0.9, c.z + fz * 6];
-  const proj = perspective(((55 + 15 * k) * Math.PI) / 180, canvas.width / canvas.height, 0.5, 360);
-  gl.uniformMatrix4fv(uniforms.uViewProj, false, multiply(proj, lookAt(eye, target)));
+  const target = [c.x + fx * 6, y + 0.9 + 6 * view.camSlope, c.z + fz * 6];
+  const fovY = ((55 + 15 * k) * Math.PI) / 180;
+  const aspect = canvas.width / canvas.height;
+  const camera = lookAt(eye, target);
+  const proj = perspective(fovY, aspect, 0.5, 360);
   gl.uniform3fv(uniforms.uEye, eye);
   gl.uniform3fv(uniforms.uSun, sky.sun);
   gl.uniform3fv(uniforms.uAmbient, sky.ambient);
-  gl.uniform2fv(uniforms.uFog, sky.fog);
   gl.uniform3fv(uniforms.uSky, sky.sky);
+
+  gl.uniformMatrix4fv(uniforms.uViewProj, false, multiply(proj, camera));
+  gl.uniform2fv(uniforms.uFog, sky.fog);
 
   const still = place(0, 0, 0);
   const cullRange = sky.fog[1] + FOG_END_MARGIN;
@@ -612,25 +763,36 @@ function renderScene(view) {
   for (const tile of world.tiles) {
     const d = [tile.x - eye[0], 0, tile.z - eye[2]];
     if (Math.hypot(d[0], d[2]) > cullRange || dot(d, look) < -FOG_END_MARGIN) continue;
-    drawMesh(tile.mesh, still);
+    drawMesh(tile.mesh, still, { glow: tile.stone ? STONE_GLOW[view.dark ? 'dark' : 'light'] : 0 });
   }
 
-  // The car: body rolls and pitches, the wheels only turn.
-  const parts = world.car;
+  // Distant peaks, drawn with thin haze. Shrinking them towards the eye looks the same but
+  // puts them in front of the far ground that's already faded into the sky, which would
+  // otherwise cut ragged holes out of them. Nearer ground still hides them.
+  if (world.peaks) {
+    const near = PEAK_SHRINK;
+    gl.uniform2f(uniforms.uFog, 100 * near, 650 * near);
+    drawMesh(world.peaks, place(eye[0], eye[1] * (1 - near), eye[2], 0, 0, 0, near));
+    gl.uniform2fv(uniforms.uFog, sky.fog);
+  }
+
+  // The car follows the road's pitch; its body also rolls and dips, the wheels only turn.
+  const parts = carParts;
   const yaw = -c.heading;
-  const body = place(c.x, 0, c.z, yaw, view.pitchVis, view.rollVis);
+  const roadPitch = Math.atan(view.slope);
+  const body = place(c.x, y, c.z, yaw, roadPitch + view.pitchVis, view.rollVis);
   drawMesh(parts.body, body);
   drawMesh(parts.head, body, { glow: view.dark ? 1 : 0.3 });
   if (view.braking) drawMesh(parts.tailOn, body, { glow: 1 });
   else drawMesh(parts.tailOff, body, { glow: view.dark ? 1 : 0.3 });
   const front = -c.steer * steerLimit(Math.abs(c.u));
-  const cy = Math.cos(yaw), sy = Math.sin(yaw);
+  const chassis = place(c.x, y, c.z, yaw, roadPitch);
   for (const [lx, lz] of [[-0.78, -1.2], [0.78, -1.2], [-0.78, 1.2], [0.78, 1.2]]) {
-    drawMesh(parts.wheel, place(c.x + cy * lx + sy * lz, 0.32, c.z - sy * lx + cy * lz, yaw + (lz < 0 ? front : 0)));
+    drawMesh(parts.wheel, multiply(chassis, place(lx, 0.32, lz, lz < 0 ? front : 0)));
   }
   gl.enable(gl.BLEND);
   gl.depthMask(false);
-  drawMesh(parts.shadow, place(c.x, 0.09, c.z, yaw), { alpha: 0.22 });
+  drawMesh(parts.shadow, place(c.x, y + 0.09, c.z, yaw, roadPitch), { alpha: 0.22 });
   gl.depthMask(true);
   gl.disable(gl.BLEND);
 }
