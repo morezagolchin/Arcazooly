@@ -79,7 +79,9 @@ function setupGL() {
     uniforms[name] = gl.getUniformLocation(program, name);
   }
   gl.enable(gl.DEPTH_TEST);
-  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  // See-through meshes darken the colour but leave the canvas opaque: a see-through canvas would
+  // let the page show through, making shadows lighter than the ground on a light page.
+  gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
   gl.uniform3fv(uniforms.uSunDir, SUN_DIR);
 }
 
