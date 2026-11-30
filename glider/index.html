@@ -866,7 +866,11 @@
       gl.enable(gl.DEPTH_TEST);
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
       gl.uniform3fv(uniforms.uSunDir, SUN_DIR);
+      buildModels();
+    }
 
+    // The rocks and shards are shaped at random, once per visit.
+    function buildModels() {
       meshes = {
         rocks: [rockMesh(), rockMesh(), rockMesh(), rockMesh()].map(upload),
         pine: upload(pineMesh()),
@@ -1291,6 +1295,38 @@
     readSky();
     newGame();
     fitView();
+
+    // ── Test hooks ──
+
+    // Lets scripted tests fly the game without waiting for real time. Tests that need the same
+    // flight every run replace Math.random before calling reset().
+    window.__glider = {
+      // A new game with the models and ground rebuilt too (they're random).
+      reset() {
+        for (const mesh of Object.values(meshes).flat()) gl.deleteBuffer(mesh.buffer);
+        buildModels();
+        for (const chunk of chunks.values()) gl.deleteBuffer(chunk.buffer);
+        chunks.clear();
+        newGame();
+      },
+      start: run,
+      pause,
+      // Advances the flight, or the wreckage after a crash, then draws.
+      step(seconds) {
+        for (let n = Math.round(seconds * 120); n > 0; n--) {
+          if (state === 'running') update(1 / 120);
+          else if (state === 'over') updateDebris(1 / 120);
+        }
+        render();
+      },
+      // -1 left, 0 straight, 1 right.
+      steer(dir) {
+        releaseSteer('test');
+        if (dir) held[dir < 0 ? 'left' : 'right'].add('test');
+      },
+      read: () => ({ state, x: player.x, distance, speed, score, gems, best }),
+      obstacles: () => obstacles.map((o) => ({ x: o.x, ahead: player.z - o.z, radius: o.radius })),
+    };
   </script>
 </body>
 </html>

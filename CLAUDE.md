@@ -44,10 +44,14 @@ glider/index.html       Glider (low-poly 3D in plain WebGL)
 .claude/scripts/shots.sh glider/index.html /tmp/g          # light, dark, phone, phone dark
 .claude/scripts/shot.py backroad/index.html /tmp/l.png --eval .claude/scripts/laps.js   # Backroad lap times
 .claude/scripts/walls.js                                   # Backroad collision sweep (Kestrel Pass)
+.claude/scripts/shot.py glider/index.html /tmp/f.png --eval .claude/scripts/flight.js  # Glider flights and controls
+.claude/scripts/refs.py save                               # reference screenshots, before a refactor
+.claude/scripts/refs.py compare                            # after it: fails on any changed pixel
 ```
 
 Run `laps.js` after any change under `backroad/`, and `walls.js` after a change to its
-`track.js`, `car.js` or a track file. When a test script will be useful again, save it in
+`track.js`, `car.js` or a track file. Run `flight.js` after any change to Glider. For a change that
+should not alter how anything looks, run `refs.py save` before it and `refs.py compare` after. When a test script will be useful again, save it in
 `.claude/scripts/` instead of leaving it in a temporary folder.
 
 Headless Firefox doesn't paint WebGL canvases into screenshots. `shot.py` gets around this by
