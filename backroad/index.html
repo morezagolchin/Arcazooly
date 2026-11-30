@@ -635,6 +635,7 @@
   <script src="../engine/3d/math.js"></script>
   <script src="../engine/3d/shapes.js"></script>
   <script src="../engine/3d/gl.js"></script>
+  <script src="../engine/audio/audio.js"></script>
   <script src="tracks/pine-hollow.js"></script>
   <script src="tracks/kestrel-pass.js"></script>
   <script src="track.js"></script>
@@ -1099,17 +1100,12 @@
     function setSoundPrefs(music, sounds) {
       soundPrefs = { music, sounds };
       backroadAudio.setPrefs(soundPrefs);
-      try {
-        localStorage.setItem(AUDIO_PREFS_KEY, JSON.stringify(soundPrefs));
-      } catch {}
+      saveSoundSettings(AUDIO_PREFS_KEY, soundPrefs);
       updateSoundUi();
     }
 
     function loadSoundPrefs() {
-      try {
-        const saved = JSON.parse(localStorage.getItem(AUDIO_PREFS_KEY));
-        if (saved) soundPrefs = { music: saved.music !== false, sounds: saved.sounds !== false };
-      } catch {}
+      soundPrefs = loadSoundSettings(AUDIO_PREFS_KEY);
       backroadAudio.setPrefs(soundPrefs);
       updateSoundUi();
     }
@@ -1271,11 +1267,8 @@
 
     // ── Input ──
 
-    // Browsers only allow sound after the player does something. Captured, so this runs
-    // before the game's own handlers (pointerup too: on touch screens that's what counts).
-    for (const type of ['keydown', 'pointerdown', 'pointerup', 'click']) {
-      addEventListener(type, () => backroadAudio.unlock(), true);
-    }
+    // Browsers only allow sound after the player does something.
+    backroadAudio.listen();
 
     bindKeys({
       direction(e) {
