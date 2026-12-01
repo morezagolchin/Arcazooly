@@ -1,0 +1,1338 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="color-scheme" content="light dark" />
+  <meta name="theme-color" content="#E7E6E7" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#333138" media="(prefers-color-scheme: dark)" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23333138'/%3E%3Ccircle cx='16' cy='16' r='9' fill='none' stroke='%23F7F7F7' stroke-width='3'/%3E%3Cpath stroke='%23F7F7F7' stroke-width='3' d='M16 3v8M16 21v8M3 16h8M21 16h8'/%3E%3Ccircle cx='16' cy='16' r='2.5' fill='%23F9D939'/%3E%3C/svg%3E" />
+  <title>Holdout · arcazooly</title>
+  <link rel="stylesheet" href="/theme.css" />
+  <script src="/site-footer.js" defer></script>
+  <link rel="stylesheet" href="../engine/core/game.css" />
+  <style>
+    /* ── arcazooly shared style ─────────────────────────────────────────────
+       Colours, fonts, spacing and the ui-* boxes, tabs, buttons and labels come
+       from morezagolchin.github.io's /theme.css (linked above); anything here
+       overrides it. This block is what every arcazooly page adds on top: keep it
+       the same in every page; page styles go after it. */
+
+    :root {
+      --shell: 960px;
+    }
+
+    /* Background of arcade shapes (a .ui-pattern-bg), filled by the shared script. */
+    .pattern-bg {
+      font: 1.125rem/1.6 'Segoe UI Symbol', 'Apple Symbols', 'Noto Sans Symbols 2', 'DejaVu Sans', sans-serif;
+      letter-spacing: 0.45em;
+      /* Rows break between any two shapes (break-all alone doesn't, for these symbols). */
+      line-break: anywhere;
+    }
+
+    /* Wider than the window, so every row runs past the right edge and is cut off there. */
+    .pattern-bg > div {
+      width: calc(100% + 3em);
+    }
+
+    .topbar,
+    .shell {
+      position: relative;
+      z-index: 1;
+      width: min(var(--shell), 100% - 2 * var(--gap));
+      margin: 0 auto;
+    }
+
+    /* A tab track with the page name as the selected tab (and on game pages,
+       a "back" tab before it), then a line about the page. */
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.25rem 0.3rem;
+      margin-top: var(--gap);
+      margin-bottom: calc(var(--gap) / 2);
+      padding: var(--inset);
+    }
+
+    .topbar h1 {
+      font-size: 1.05rem;
+      font-weight: 700;
+      cursor: default;
+    }
+
+    /* Padded rather than spaced, so it keeps off the edge when it wraps below. */
+    .topbar .meta {
+      padding: 0 0.6rem;
+      color: var(--muted);
+      font-size: 0.95rem;
+      font-weight: 600;
+    }
+
+    .shell {
+      margin-bottom: var(--gap);
+    }
+
+    /* The footer (from the theme) sits half a --gap below the boxes. */
+    site-footer {
+      margin-top: calc(var(--gap) / -2);
+    }
+
+    .panel {
+      padding: var(--pad);
+    }
+
+    .hint {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    kbd {
+      display: inline-block;
+      min-width: 1.7em;
+      padding: 0 0.35rem;
+      background: var(--control);
+      border: 1px solid var(--border);
+      border-bottom-width: 2px;
+      border-radius: 4px;
+      font: inherit;
+      font-size: 0.8rem;
+      font-weight: 600;
+      text-align: center;
+    }
+
+    /* Only with a touch screen / only with a mouse and keyboard. */
+    @media not all and (pointer: coarse) {
+      .touch-only {
+        display: none !important;
+      }
+    }
+
+    @media (pointer: coarse) {
+      .key-only {
+        display: none !important;
+      }
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      a,
+      button {
+        transition: background-color 0.15s ease, color 0.15s ease;
+      }
+    }
+
+    /* ── Holdout ────────────────────────────────────────────────────────── */
+
+    /* The crosshair, hit marker, scope and red edge over the view. None of them take clicks. */
+    .aim,
+    .scope,
+    .hurt {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      border-radius: var(--inside);
+    }
+
+    body:not([data-state='running']) .aim,
+    body.scoped .crosshair {
+      display: none;
+    }
+
+    .crosshair,
+    .hitmark {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      translate: -50% -50%;
+    }
+
+    .crosshair {
+      width: 22px;
+      height: 22px;
+      fill: none;
+      stroke: #fff;
+      stroke-width: 2;
+      filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000);
+    }
+
+    .hitmark {
+      width: 30px;
+      height: 30px;
+      stroke: #fff;
+      stroke-width: 2.5;
+      filter: drop-shadow(0 0 1px #000);
+      opacity: 0;
+    }
+
+    .hitmark.is-kill {
+      stroke: #ff6a4d;
+    }
+
+    .scope {
+      display: none;
+      background:
+        linear-gradient(#000, #000) center / 100% 1px no-repeat,
+        linear-gradient(#000, #000) center / 1px 100% no-repeat,
+        radial-gradient(circle closest-side, transparent 0 88%, #000 89%);
+    }
+
+    body.scoped .scope {
+      display: block;
+    }
+
+    .hurt {
+      box-shadow: inset 0 0 5rem 1.5rem rgb(200 40 20 / 0.75);
+      opacity: 0;
+    }
+
+    /* Health, the magazine and the three guns, along the bottom. */
+    .hud {
+      position: absolute;
+      right: var(--hud);
+      bottom: var(--hud);
+      left: var(--hud);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.35rem;
+      pointer-events: none;
+    }
+
+    .readout,
+    .slot {
+      background: color-mix(in srgb, var(--surface) 82%, transparent);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .readout {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 0.2rem 0.9rem;
+      padding: 0.3rem 0.8rem;
+      font-weight: 700;
+    }
+
+    .health-bar {
+      width: 6rem;
+      height: 0.6rem;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      border-radius: 3px;
+    }
+
+    .health-bar > i {
+      display: block;
+      width: 100%;
+      height: 100%;
+      background: #3f9a5c;
+    }
+
+    .health-bar.is-low > i {
+      background: #d2492a;
+    }
+
+    .ammo {
+      min-width: 4.5rem;
+      font-size: 1.3rem;
+      line-height: 1.4;
+      text-align: center;
+    }
+
+    .gun-note {
+      min-width: 100%;
+      min-height: 1.2em;
+      font-size: 0.85rem;
+      text-align: center;
+    }
+
+    .gun-note:empty {
+      display: none;
+    }
+
+    .slots {
+      display: flex;
+      gap: 0.35rem;
+    }
+
+    .slot {
+      margin: 0;
+      padding: 0.3rem 0.7rem;
+      font: inherit;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      pointer-events: auto;
+    }
+
+    .slot[aria-pressed='true'] {
+      background: var(--accent);
+      color: var(--on-accent);
+      border-color: var(--accent);
+    }
+
+    /* On touch screens the buttons go bottom right, so the readout moves up under the score. */
+    @media (pointer: coarse) {
+      .hud {
+        top: 3.4rem;
+        bottom: auto;
+      }
+    }
+
+    /* Short touch screens have no room above the crosshair, so it goes bottom left instead. */
+    @media (pointer: coarse) and (max-height: 500px) {
+      .hud {
+        top: auto;
+        right: auto;
+        bottom: var(--hud);
+        width: 16rem; /* Clear of the buttons on the right. */
+        /* The gun names go on top, away from the corner where the moving thumb rests. */
+        flex-direction: column-reverse;
+        align-items: flex-start;
+      }
+    }
+
+    body:not([data-state='running']) .pad {
+      visibility: hidden;
+    }
+
+    .pad {
+      position: absolute;
+      right: var(--hud);
+      bottom: var(--hud);
+      display: grid;
+      grid-template-columns: 4.5rem 5.5rem;
+      grid-template-rows: 3.5rem 3.5rem;
+      gap: 0.5rem;
+    }
+
+    .pad button {
+      font-weight: 700;
+    }
+
+    .pad [data-act='fire'] {
+      grid-area: 1 / 2 / 3 / 3;
+    }
+
+    .pad [data-act='scope']:disabled {
+      opacity: 0.4;
+    }
+  </style>
+</head>
+<body>
+  <div class="ui-pattern-bg pattern-bg" aria-hidden="true"></div>
+
+  <main class="stage ui-box">
+    <div id="view-area" class="play">
+      <canvas id="view" class="view" width="640" height="480" role="img" aria-label="A walled yard seen in first person, with robots walking towards you"></canvas>
+      <div id="hurt" class="hurt"></div>
+      <div class="scope"></div>
+      <div class="aim" aria-hidden="true">
+        <svg class="crosshair" viewBox="0 0 22 22"><path d="M11 1v6M11 15v6M1 11h6M15 11h6" /></svg>
+        <svg id="hitmark" class="hitmark" viewBox="0 0 30 30"><path d="m5 5 6 6m8 8 6 6M25 5l-6 6m-8 8-6 6" /></svg>
+      </div>
+
+      <div class="hud">
+        <div class="readout">
+          <span>Health <span id="health">100</span></span>
+          <span id="health-bar" class="health-bar" aria-hidden="true"><i></i></span>
+          <span id="ammo" class="ammo" aria-label="Rounds in the magazine">12 / 12</span>
+          <span id="gun-note" class="gun-note" aria-live="polite"></span>
+        </div>
+        <div class="slots" role="group" aria-label="Guns"></div>
+      </div>
+
+      <div id="overlay" class="overlay">
+        <div class="overlay-box" aria-live="polite">
+          <p id="overlay-title" class="overlay-title">Holdout</p>
+          <p id="overlay-text" class="hint"></p>
+          <button type="button" id="overlay-button" class="ui-button primary">Start</button>
+        </div>
+      </div>
+
+      <div class="pad touch-pad touch-only" role="group" aria-label="Shooting">
+        <button type="button" class="ui-button" data-act="scope" aria-pressed="false">Scope</button>
+        <button type="button" class="ui-button primary" data-act="fire">Fire</button>
+        <button type="button" class="ui-button" data-act="reload">Reload</button>
+      </div>
+    </div>
+
+    <div class="stats stats-hud">
+      <p class="stat"><span class="ui-label">Score</span><span id="score" class="stat-value">0</span></p>
+      <p id="best-stat" class="stat"><span class="ui-label">Best</span><span id="best" class="stat-value">0</span></p>
+    </div>
+
+    <div class="stage-buttons">
+      <button type="button" id="pause" class="stage-button" aria-label="Menu" aria-controls="menu" aria-expanded="false">
+        <svg class="icon-menu" viewBox="0 0 10 10" aria-hidden="true"><path d="M1 1.8h8v1.4H1zm0 2.5h8v1.4H1zm0 2.5h8v1.4H1z" /></svg>
+        <svg class="icon-close" viewBox="0 0 10 10" aria-hidden="true"><path d="m2.4 1.4 2.6 2.6 2.6-2.6 1 1L6 5l2.6 2.6-1 1L5 6 2.4 8.6l-1-1L4 5 1.4 2.4z" /></svg>
+      </button>
+    </div>
+
+    <section id="menu" class="menu" role="dialog" aria-labelledby="menu-title" hidden>
+      <div class="menu-box">
+        <nav class="ui-tabs" aria-label="arcazooly">
+          <a class="ui-tab" href="../index.html">← All games</a>
+          <h1 id="menu-title" class="ui-tab" aria-current="page">Holdout</h1>
+        </nav>
+        <div class="ui-tabs" role="group" aria-label="Game">
+          <button type="button" class="ui-tab" id="menu-resume">Resume</button>
+          <button type="button" class="ui-tab" id="new-game">New game</button>
+        </div>
+
+        <div class="menu-body">
+          <p class="hint">Hold the yard against the robots.</p>
+
+          <h2 class="ui-label">How to play</h2>
+          <p class="hint">Shoot the robots before they reach you. Each is worth 10, or 15 with a final shot to the head. Health slowly comes back if you aren't hit for a while.</p>
+          <p class="hint">Pistol: 12 rounds, one per shot. Rifle: 30 rounds, automatic. Sniper: 5 rounds, powerful, with a scope. Reload when a magazine runs low.</p>
+
+          <ul class="keys key-only">
+            <li>Move <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows</span></li>
+            <li>Look <span>Mouse</span></li>
+            <li>Shoot <span>Left button</span></li>
+            <li>Scope (sniper) <span>Hold right button</span></li>
+            <li>Reload <span><kbd>R</kbd></span></li>
+            <li>Switch gun <span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> or wheel</span></li>
+            <li>Pause / resume <span><kbd>Space</kbd>, <kbd>P</kbd> or <kbd>Esc</kbd></span></li>
+            <li>Start / play again <span><kbd>Enter</kbd></span></li>
+          </ul>
+
+          <p class="hint touch-only">Drag on the left half to move and on the right half to look. Hold Fire to shoot (drag from it to aim too), and tap a gun's name to switch.</p>
+
+          <site-footer source="https://github.com/morezagolchin/Arcazooly" ai></site-footer>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- The shared engine: classic scripts, so the page also works opened from disk. -->
+  <script src="../engine/core/loop.js"></script>
+  <script src="../engine/core/page.js"></script>
+  <script src="../engine/core/input.js"></script>
+  <script src="../engine/3d/math.js"></script>
+  <script src="../engine/3d/shapes.js"></script>
+  <script src="../engine/3d/gl.js"></script>
+  <script src="world.js"></script>
+  <script src="guns.js"></script>
+
+  <script>
+    // ── arcazooly shared script ───────────────────────────────────────────
+    // Keep this block the same in every page; page scripts go after it.
+
+    // Best scores, saved in localStorage as "arcazooly:<game>:best".
+    // localStorage can be missing or blocked (private windows, strict settings): then scores just aren't kept.
+    const bestScore = {
+      get(game) {
+        try {
+          return Number(localStorage.getItem(`arcazooly:${game}:best`)) || 0;
+        } catch {
+          return 0;
+        }
+      },
+      set(game, score) {
+        try {
+          localStorage.setItem(`arcazooly:${game}:best`, String(score));
+        } catch {}
+      },
+    };
+
+    // Fills the fixed background with random arcade shapes, like the chess pieces on chessooly.
+    // U+FE0E keeps the heart a plain glyph: some systems draw ♥ alone as an emoji.
+    (() => {
+      const GLYPHS = ['▲', '●', '■', '◆', '★', '♥︎'];
+      const bg = document.querySelector('.pattern-bg');
+      if (!bg) return;
+      // The shapes go in an inner box wider than the window, so each row runs past
+      // the right edge instead of stopping at the last whole shape that fits.
+      const el = bg.appendChild(document.createElement('div'));
+      let text = '';
+      let count = 0;
+
+      // Measure the narrowest shape in the background's font to work out how many fit.
+      function cellSize() {
+        const probe = document.createElement('span');
+        probe.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap';
+        el.append(probe);
+        let width = Infinity;
+        for (const glyph of GLYPHS) {
+          probe.textContent = glyph.repeat(20);
+          width = Math.min(width, probe.getBoundingClientRect().width / 20);
+        }
+        probe.remove();
+        const height = parseFloat(getComputedStyle(el).lineHeight) || 28;
+        return { width: width || 16, height };
+      }
+
+      // Only ever extend the text, so the pattern doesn't reshuffle on resize.
+      function fill() {
+        const { width, height } = cellSize();
+        const overhang = el.offsetWidth - bg.clientWidth;
+        const w = Math.max(innerWidth, screen.width) + overhang;
+        const h = Math.max(innerHeight, screen.height);
+        const needed = Math.ceil(w / width + 2) * Math.ceil(h / height + 2);
+        if (needed <= count) return;
+        let more = '';
+        for (; count < needed; count++) more += GLYPHS[Math.floor(Math.random() * GLYPHS.length)];
+        text += more;
+        el.textContent = text;
+      }
+
+      fill();
+      addEventListener('resize', fill);
+    })();
+
+    // ── Holdout ───────────────────────────────────────────────────────────
+
+    // The yard and its geometry are in world.js, the guns in guns.js. This is the rules,
+    // the controls and the drawing.
+
+    const GAME = 'holdout'; // Saves the best score as "arcazooly:holdout:best" (data-best="holdout" on the home page).
+    const EYE_HEIGHT = 1.6;
+    const PLAYER_RADIUS = 0.4;
+    const WALK_SPEED = 5.5;
+    const MAX_HEALTH = 100;
+    const REGEN_DELAY = 5; // Seconds without being hit before health comes back…
+    const REGEN_RATE = 6; // …this much a second.
+    const BOT_RADIUS = 0.45;
+    const BOT_HEALTH = 100;
+    const BOT_DAMAGE = 10;
+    const BOT_REACH = 1.4;
+    const BOT_WINDUP = 0.4; // Seconds in reach before the first hit…
+    const BOT_HIT_EVERY = 0.9; // …and between hits after that.
+    const HEADSHOT = 2; // Damage multiplier.
+    const KILL_POINTS = 10;
+    const HEAD_POINTS = 5;
+    const DRAW_TIME = 0.35; // Seconds before a gun just switched to can shoot.
+    const LOOK_MOUSE = 0.0023; // Radians per pixel moved.
+    const LOOK_TOUCH = 0.006;
+    const STICK_REACH = 50; // Pixels a thumb drags for full speed.
+    const GUN_SIZE = 0.65;
+    const FOV = (68 * Math.PI) / 180;
+    const SCOPE_FOV = (18 * Math.PI) / 180;
+    const RESTART_DELAY = 600; // After the end, Space and Enter wait this long before starting again.
+
+    const KEY_MOVES = {
+      KeyW: 'forward', ArrowUp: 'forward',
+      KeyS: 'back', ArrowDown: 'back',
+      KeyA: 'left', ArrowLeft: 'left',
+      KeyD: 'right', ArrowRight: 'right',
+    };
+
+    const PALETTE = {
+      floor: hex('#b9b09c'),
+      floor2: hex('#afa692'),
+      wall: hex('#8f8b83'),
+      wallTop: hex('#a8a49a'),
+      crate: hex('#b0824f'),
+      crate2: hex('#8f663c'),
+      block: hex('#9b968c'),
+      block2: hex('#7f7b74'),
+      grass: hex('#7fa86a'),
+      trunk: hex('#7a5a3e'),
+      pine: hex('#3f7a52'),
+      pine2: hex('#4b8a5c'),
+      bot: hex('#e0603a'),
+      bot2: hex('#c44e29'),
+      botLeg: hex('#55535c'),
+      eye: hex('#f9d939'),
+      spark: hex('#ffd45e'),
+      dust: hex('#d8d1c0'),
+    };
+    const SKIES = {
+      light: { sky: hex('#d5e3e6'), sun: [0.62, 0.6, 0.55], ambient: [0.5, 0.53, 0.58], fog: [30, 90] },
+      dark: { sky: hex('#3b3846'), sun: [0.55, 0.4, 0.34], ambient: [0.42, 0.42, 0.55], fog: [25, 80] },
+    };
+
+    const canvas = document.getElementById('view');
+    const viewArea = document.getElementById('view-area');
+    const hurtEl = document.getElementById('hurt');
+    const hitmarkEl = document.getElementById('hitmark');
+    const healthEl = document.getElementById('health');
+    const healthBar = document.getElementById('health-bar');
+    const ammoEl = document.getElementById('ammo');
+    const noteEl = document.getElementById('gun-note');
+    const scopeButton = document.querySelector('[data-act="scope"]');
+
+    // 'ready' (before the first move), 'running', 'paused' or 'over'.
+    let state = 'ready';
+    let player = null; // { x, z, yaw, pitch }
+    let health = MAX_HEALTH;
+    let sinceHit = 0;
+    let bots = []; // { x, z, yaw, health, speed, walk, attack, flash, deadFor }
+    let sparks = []; // { x, y, z, vx, vy, vz, life, mesh }
+    let rounds = []; // Rounds left in each gun's magazine.
+    let current = 0; // Index into GUNS.
+    let cooldowns = []; // Seconds until each gun can shoot again.
+    let drawing = 0; // Seconds left of bringing up a gun just switched to.
+    let reloading = 0; // Seconds of reloading left.
+    let recoil = 0; // 1 just after a shot, easing to 0.
+    let flash = 0; // Seconds the muzzle flash stays.
+    let hitShown = 0;
+    let scopeTouch = false; // The touch button toggles the scope; the mouse holds it.
+    let spawnIn = 0;
+    let spawning = true; // Tests turn this off and place robots themselves.
+    let clock = 0;
+    let stride = 0; // How far walked, for the gun's sway.
+    let score = 0;
+    let best = bestScore.get(GAME);
+    let bestAtStart = best;
+    let endedAt = 0;
+    let lockLostAt = -Infinity;
+    let lockWorks = false; // The mouse has been captured before, so it should be while playing.
+    let wheeledAt = -Infinity;
+    let sky = SKIES.light;
+
+    // Held down, by where it comes from ('key:KeyW', 'mouse:0', 'pad:3', …).
+    const held = createHeld(['forward', 'back', 'left', 'right', 'fire', 'scope']);
+    let stick = null; // The moving thumb: { id, x, y, dx, dy }.
+    let looks = new Map(); // Looking fingers: pointer id → last position.
+
+    const rand = (min, max) => min + Math.random() * (max - min);
+
+    // ── Meshes ──
+
+    let meshes = {};
+
+    function yardMesh() {
+      const data = [];
+      const p = PALETTE;
+      // The floor, in 3 m tiles of two shades, with grass beyond the walls.
+      for (let i = -YARD / 3; i < YARD / 3; i++) {
+        for (let j = -YARD / 3; j < YARD / 3; j++) {
+          const x = i * 3, z = j * 3;
+          addFlat(data, [x, 0, z], [x + 3, 0, z], [x + 3, 0, z + 3], [x, 0, z + 3], (i + j) % 2 ? p.floor : p.floor2, [0, 1, 0]);
+        }
+      }
+      const far = 80, y = -0.02;
+      addFlat(data, [-far, y, -far], [far, y, -far], [far, y, far], [-far, y, far], p.grass, [0, 1, 0]);
+      const t = 0.6, e = YARD + t;
+      for (const [x0, z0, x1, z1] of [[-e, -e, e, -YARD], [-e, YARD, e, e], [-e, -YARD, -YARD, YARD], [YARD, -YARD, e, YARD]]) {
+        addBox(data, x0, 0, z0, x1, WALL_HEIGHT, z1, p.wall);
+        addBox(data, x0, WALL_HEIGHT, z0, x1, WALL_HEIGHT + 0.25, z1, p.wallTop);
+      }
+      for (const b of BLOCKS) {
+        const crate = b.kind === 'crate';
+        addBox(data, b.x - b.hx, 0, b.z - b.hz, b.x + b.hx, b.h - 0.15, b.z + b.hz, crate ? p.crate : p.block);
+        // A rim round the top, level with the block's solid height.
+        addBox(data, b.x - b.hx - 0.04, b.h - 0.15, b.z - b.hz - 0.04, b.x + b.hx + 0.04, b.h, b.z + b.hz + 0.04, crate ? p.crate2 : p.block2);
+      }
+      // Pines outside, to tell the directions apart.
+      for (let i = 0; i < 46; i++) {
+        const along = -26 + hash(i, 0, 1) * 52;
+        const out = YARD + 2 + hash(i, 0, 2) * 9;
+        const [x, z] = [[along, -out], [out, along], [along, out], [-out, along]][i % 4];
+        addPine(data, x, 0, z, 1.2 + hash(i, 0, 3), hash(i, 0, 4) * 6, p);
+      }
+      return data;
+    }
+
+    // A robot facing +z: body, head and one eye. The legs are drawn apart so they can swing.
+    function botMesh() {
+      const data = [];
+      const p = PALETTE;
+      addBox(data, -0.36, 0.7, -0.22, 0.36, 1.35, 0.22, p.bot);
+      addBox(data, -0.5, 0.72, -0.1, -0.36, 1.28, 0.1, p.bot2);
+      addBox(data, 0.36, 0.72, -0.1, 0.5, 1.28, 0.1, p.bot2);
+      addBox(data, -0.1, 1.35, -0.1, 0.1, 1.45, 0.1, p.botLeg);
+      addBox(data, -0.25, 1.45, -0.22, 0.25, 1.88, 0.22, p.bot2);
+      return data;
+    }
+
+    function eyeMesh() {
+      const data = [];
+      addBox(data, -0.15, 1.62, 0.21, 0.15, 1.74, 0.25, PALETTE.eye);
+      return data;
+    }
+
+    // Hanging from the hip at the origin.
+    function legMesh() {
+      const data = [];
+      addBox(data, -0.11, -0.7, -0.12, 0.11, 0, 0.12, PALETTE.botLeg);
+      return data;
+    }
+
+    function cubeMesh(color) {
+      const data = [];
+      addBox(data, -0.5, -0.5, -0.5, 0.5, 0.5, 0.5, color);
+      return data;
+    }
+
+    function shadowMesh() {
+      const data = [];
+      addFlat(data, [-0.5, 0, -0.4], [0.5, 0, -0.4], [0.5, 0, 0.4], [-0.5, 0, 0.4], [0, 0, 0], [0, 1, 0]);
+      return data;
+    }
+
+    function buildModels() {
+      meshes = {
+        yard: upload(yardMesh()),
+        bot: upload(botMesh()),
+        eye: upload(eyeMesh()),
+        leg: upload(legMesh()),
+        shadow: upload(shadowMesh()),
+        flash: upload(flashMesh()),
+        guns: GUNS.map((g) => upload(gunMesh(g.id))),
+        spark: upload(cubeMesh(PALETTE.spark)),
+        dust: upload(cubeMesh(PALETTE.dust)),
+        scrap: upload(cubeMesh(PALETTE.bot)),
+      };
+    }
+
+    // ── Game rules ──
+
+    function newGame() {
+      loop.stop();
+      player = { x: 0, z: 4, yaw: 0, pitch: 0 };
+      health = MAX_HEALTH;
+      sinceHit = REGEN_DELAY;
+      bots = [];
+      sparks = [];
+      rounds = GUNS.map((g) => g.mag);
+      current = 0;
+      cooldowns = GUNS.map(() => 0);
+      drawing = reloading = recoil = flash = hitShown = 0;
+      scopeTouch = false;
+      spawnIn = 1;
+      clock = stride = 0;
+      score = 0;
+      bestAtStart = best;
+      forgetInput();
+      updateScore();
+      updateHud();
+      setState('ready');
+      render();
+    }
+
+    const scoped = () => !!GUNS[current].scope && !reloading && (scopeTouch || held.scope.size > 0);
+
+    function selectGun(index) {
+      if (state !== 'running' || index === current || !GUNS[index]) return;
+      current = index;
+      reloading = 0; // Switching away drops a reload.
+      // A gun keeps its own wait between shots, so switching away and back can't skip it.
+      drawing = DRAW_TIME;
+      scopeTouch = false;
+      recoil = flash = 0;
+      updateHud();
+      render();
+    }
+
+    function reload() {
+      if (state !== 'running' || reloading || rounds[current] >= GUNS[current].mag) return;
+      reloading = GUNS[current].reload;
+      scopeTouch = false;
+      updateHud();
+    }
+
+    // One pull of the trigger, or the next round of an automatic one.
+    function shoot() {
+      const gun = GUNS[current];
+      if (cooldowns[current] > 0 || drawing > 0 || reloading || !rounds[current]) return;
+      const spread = scoped() ? gun.scopedSpread : gun.spread;
+      rounds[current]--;
+      cooldowns[current] = gun.interval;
+      recoil = 1;
+      flash = 0.05;
+
+      const yaw = player.yaw + rand(-spread, spread);
+      const pitch = player.pitch + rand(-spread, spread);
+      const dir = [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)];
+      const eye = [player.x, EYE_HEIGHT, player.z];
+
+      let reach = rayWorld(eye, dir);
+      let target = null;
+      let head = false;
+      for (const bot of bots) {
+        if (bot.deadFor) continue;
+        const hit = rayBot(eye, dir, bot);
+        if (hit.t < reach) {
+          reach = hit.t;
+          target = bot;
+          head = hit.head;
+        }
+      }
+      if (reach < 100) {
+        const at = [0, 1, 2].map((i) => eye[i] + dir[i] * (reach - 0.05));
+        burst(at, target ? meshes.spark : meshes.dust, target ? 6 : 3, 2.5);
+      }
+      if (target) damage(target, gun.damage * (head ? HEADSHOT : 1), head);
+      player.pitch = Math.min(1.45, player.pitch + gun.kick);
+      updateHud();
+    }
+
+    // Where a shot meets a robot, in the robot's own frame so its turn counts.
+    function rayBot(eye, dir, bot) {
+      const c = Math.cos(bot.yaw), s = Math.sin(bot.yaw);
+      const turn = (x, z) => [x * c - z * s, x * s + z * c];
+      const [ox, oz] = turn(eye[0] - bot.x, eye[2] - bot.z);
+      const [dx, dz] = turn(dir[0], dir[2]);
+      const o = [ox, eye[1], oz];
+      const d = [dx, dir[1], dz];
+      const head = rayBox(o, d, [-0.27, 1.43, -0.25], [0.27, 1.9, 0.25]);
+      const body = Math.min(rayBox(o, d, [-0.5, 0.7, -0.24], [0.5, 1.43, 0.24]), rayBox(o, d, [-0.3, 0, -0.14], [0.3, 0.7, 0.14]));
+      return { t: Math.min(head, body), head: head < body };
+    }
+
+    function damage(bot, amount, head) {
+      bot.health -= amount;
+      bot.flash = 0.1;
+      hitShown = 0.2;
+      hitmarkEl.classList.toggle('is-kill', bot.health <= 0);
+      if (bot.health > 0) return;
+      bot.deadFor = 0.001;
+      burst([bot.x, 1.2, bot.z], meshes.scrap, 10, 4);
+      score += KILL_POINTS + (head ? HEAD_POINTS : 0);
+      // Saved straight away, so it's kept even if the tab is closed mid-game.
+      if (score > best) {
+        best = score;
+        bestScore.set(GAME, best);
+      }
+      updateScore();
+    }
+
+    function burst([x, y, z], mesh, count, speed) {
+      for (let i = 0; i < count; i++) {
+        sparks.push({ x, y, z, mesh, vx: rand(-speed, speed), vy: rand(0, speed * 1.5), vz: rand(-speed, speed), life: rand(0.2, 0.5) });
+      }
+    }
+
+    function addBot(x, z) {
+      // Faster the longer you've held out.
+      const speed = Math.min(3.8, 1.9 + clock * 0.012) * rand(0.9, 1.1);
+      bots.push({ x, z, yaw: Math.atan2(player.x - x, player.z - z), health: BOT_HEALTH, speed, walk: 0, attack: BOT_WINDUP, flash: 0, deadFor: 0 });
+    }
+
+    // More robots, more often, as time goes on.
+    function spawn(dt) {
+      spawnIn -= dt;
+      if (!spawning || spawnIn > 0) return;
+      if (bots.filter((b) => !b.deadFor).length >= Math.min(9, 3 + Math.floor(clock / 20))) return;
+      const far = ENTRIES.filter((e) => gap(e, player) > 14);
+      const entry = far[Math.floor(Math.random() * far.length)];
+      addBot(entry.x, entry.z);
+      spawnIn = Math.max(0.9, 2.8 - clock * 0.02);
+    }
+
+    function updateBots(dt) {
+      for (const bot of bots) {
+        if (bot.deadFor) {
+          bot.deadFor += dt;
+          continue;
+        }
+        bot.flash = Math.max(0, bot.flash - dt);
+        const distance = gap(bot, player);
+        // In reach only counts with nothing solid in between.
+        const inReach = distance < BOT_REACH && !BLOCKS.some((b) => walkHits(bot, player, b, 0));
+        if (inReach) {
+          bot.yaw = Math.atan2(player.x - bot.x, player.z - bot.z);
+          bot.attack -= dt;
+          if (bot.attack <= 0) {
+            bot.attack = BOT_HIT_EVERY;
+            health = Math.max(0, health - BOT_DAMAGE);
+            sinceHit = 0;
+          }
+        } else {
+          bot.attack = BOT_WINDUP;
+          const goal = wayTo(bot, player);
+          const left = gap(bot, goal);
+          if (left > 0.01) {
+            const step = Math.min(left, bot.speed * dt);
+            bot.yaw = Math.atan2(goal.x - bot.x, goal.z - bot.z);
+            bot.x += Math.sin(bot.yaw) * step;
+            bot.z += Math.cos(bot.yaw) * step;
+            bot.walk += step;
+          }
+        }
+        // Keep apart from each other and from the player.
+        for (const other of [...bots, player]) {
+          if (other === bot || other.deadFor) continue;
+          const d = gap(bot, other);
+          const min = BOT_RADIUS + (other === player ? PLAYER_RADIUS : BOT_RADIUS);
+          if (d > 0.001 && d < min) {
+            bot.x += ((bot.x - other.x) / d) * (min - d) * (other === player ? 1 : 0.5);
+            bot.z += ((bot.z - other.z) / d) * (min - d) * (other === player ? 1 : 0.5);
+          }
+        }
+        collide(bot, BOT_RADIUS);
+      }
+      bots = bots.filter((b) => b.deadFor < 0.5);
+    }
+
+    function walk(dt) {
+      let forward = (held.forward.size ? 1 : 0) - (held.back.size ? 1 : 0);
+      let side = (held.right.size ? 1 : 0) - (held.left.size ? 1 : 0);
+      if (stick) {
+        forward -= stick.dy;
+        side += stick.dx;
+      }
+      const length = Math.hypot(forward, side);
+      if (!length) return;
+      const pace = (WALK_SPEED * (scoped() ? 0.4 : 1) * dt) / Math.max(1, length);
+      const sin = Math.sin(player.yaw), cos = Math.cos(player.yaw);
+      player.x += (-sin * forward + cos * side) * pace;
+      player.z += (-cos * forward - sin * side) * pace;
+      collide(player, PLAYER_RADIUS);
+      stride += length * pace;
+    }
+
+    function update(dt) {
+      clock += dt;
+      walk(dt);
+
+      // Rounded off to nothing near zero, so a wait is a whole number of steps.
+      const tick = (t) => (t - dt > 1e-6 ? t - dt : 0);
+      cooldowns = cooldowns.map(tick);
+      drawing = tick(drawing);
+      if (reloading) {
+        reloading = tick(reloading);
+        if (!reloading) rounds[current] = GUNS[current].mag;
+      }
+      // Automatic guns fire for as long as the trigger is held; the others once per pull (see pullTrigger).
+      if (GUNS[current].auto && held.fire.size) shoot();
+
+      recoil = Math.max(0, recoil - dt * 8);
+      flash = Math.max(0, flash - dt);
+      hitShown = Math.max(0, hitShown - dt);
+      for (const s of sparks) {
+        s.life -= dt;
+        s.vy -= 12 * dt;
+        s.x += s.vx * dt;
+        s.y = Math.max(0.03, s.y + s.vy * dt);
+        s.z += s.vz * dt;
+      }
+      sparks = sparks.filter((s) => s.life > 0);
+
+      spawn(dt);
+      updateBots(dt);
+      sinceHit += dt;
+      if (health > 0 && sinceHit > REGEN_DELAY) health = Math.min(MAX_HEALTH, health + REGEN_RATE * dt);
+      updateHud();
+      if (health <= 0) end();
+    }
+
+    function end() {
+      endedAt = performance.now();
+      forgetInput();
+      scopeTouch = false;
+      setState('over');
+      document.exitPointerLock?.();
+      const result = score > bestAtStart ? `Score ${score} · new best!` : `Score ${score} · best ${best}`;
+      showMessage('Overrun!', result, 'Play again');
+    }
+
+    // ── Controls ──
+
+    function forgetInput() {
+      clearHeld(held);
+      stick = null;
+      looks.clear();
+    }
+
+    function pullTrigger(source) {
+      if (state !== 'running') return;
+      held.fire.add(source);
+      shoot();
+      updateHud();
+      render();
+    }
+
+    function look(dx, dy, per) {
+      if (state !== 'running') return;
+      // Finer through the scope, in step with the zoom.
+      const scale = per * (scoped() ? SCOPE_FOV / FOV : 1);
+      player.yaw -= dx * scale;
+      player.pitch = Math.max(-1.45, Math.min(1.45, player.pitch - dy * scale));
+    }
+
+    // Mouse look needs the pointer locked to the view. Where that fails, dragging still looks.
+    function lockPointer() {
+      if (touchScreen.matches || document.pointerLockElement === canvas) return;
+      try {
+        canvas.requestPointerLock()?.catch(lockRefused);
+      } catch {
+        lockRefused();
+      }
+    }
+
+    // Browsers can refuse: after Escape freed the mouse, Escape can't take it back, and nor can
+    // anything for a moment. Better to stay paused than to play without being able to look.
+    function lockRefused() {
+      if (lockWorks && document.pointerLockElement !== canvas) pause();
+    }
+
+    // Space, P and the overlay button: start, pause, resume or play again.
+    function primaryAction() {
+      if (state === 'running') {
+        pause();
+      } else if (state === 'over') {
+        if (performance.now() - endedAt < RESTART_DELAY) return;
+        newGame();
+        run();
+      } else {
+        run();
+      }
+    }
+
+    function run() {
+      if (!gl || state === 'running' || state === 'over') return;
+      // Some browsers also send the Escape that freed the mouse, which would resume straight away.
+      if (performance.now() - lockLostAt < 150) return;
+      setState('running');
+      lockPointer();
+      loop.start();
+    }
+
+    function pause() {
+      if (state !== 'running') return;
+      loop.stop();
+      forgetInput();
+      setState('paused');
+      document.exitPointerLock?.();
+      render();
+    }
+
+    const loop = createLoop((dt) => {
+      fixedSteps(dt, 1 / 60, () => state === 'running', update);
+      render();
+      return state === 'running';
+    }, 0.05);
+
+    // ── Page ──
+
+    function setState(next) {
+      state = next;
+      showState(next);
+      updateHud();
+      if (!gl) {
+        showMessage('No 3D here', "This browser can't draw 3D graphics (WebGL is off or missing), so Holdout can't run.", 'Start');
+        overlayButton.disabled = true;
+        newGameButton.disabled = true;
+      } else if (next === 'ready') {
+        const how = touchScreen.matches ? 'Drag to move and look, hold Fire to shoot.' : 'WASD to move, mouse to aim, click to shoot, R to reload.';
+        showMessage('Holdout', how, 'Start');
+      }
+    }
+
+    function updateScore() {
+      showScore(score, best, score > bestAtStart);
+    }
+
+    const slots = GUNS.map((gun, i) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'slot';
+      button.innerHTML = `<span class="key-only">${i + 1} </span>${gun.name}`;
+      document.querySelector('.slots').append(button);
+      return button;
+    });
+
+    // Writes only what changed: this runs every step.
+    function setText(el, text) {
+      if (el.textContent !== text) el.textContent = text;
+    }
+
+    function updateHud() {
+      if (!rounds.length) return;
+      const gun = GUNS[current];
+      const hp = Math.ceil(health);
+      setText(healthEl, String(hp));
+      healthBar.firstElementChild.style.width = `${hp}%`;
+      healthBar.classList.toggle('is-low', hp <= 30);
+      setText(ammoEl, `${rounds[current]} / ${gun.mag}`);
+      const how = touchScreen.matches ? 'tap Reload' : 'press R';
+      setText(noteEl, reloading ? 'Reloading…' : rounds[current] ? '' : `Empty: ${how}`);
+      slots.forEach((slot, i) => slot.setAttribute('aria-pressed', String(i === current)));
+      scopeButton.disabled = !gun.scope;
+      scopeButton.setAttribute('aria-pressed', String(scopeTouch));
+      document.body.classList.toggle('scoped', state !== 'ready' && state !== 'over' && scoped());
+      hitmarkEl.style.opacity = hitShown > 0 ? 1 : 0;
+      hurtEl.style.opacity = state === 'over' ? 1 : Math.max(0, 1 - sinceHit / 0.6);
+    }
+
+    // ── Drawing ──
+
+    function fitView() {
+      fitCanvas(canvas);
+      render();
+    }
+
+    function readSky() {
+      sky = darkScheme.matches ? SKIES.dark : SKIES.light;
+    }
+
+    function render() {
+      if (!gl || !player) return;
+      const aspect = canvas.width / canvas.height;
+      const zoomed = scoped() && state !== 'over';
+      const eye = [player.x, state === 'over' ? 0.7 : EYE_HEIGHT, player.z];
+      const cos = Math.cos(player.pitch);
+      const target = [eye[0] - Math.sin(player.yaw) * cos, eye[1] + Math.sin(player.pitch), eye[2] - Math.cos(player.yaw) * cos];
+      const proj = perspective(zoomed ? SCOPE_FOV : viewFov(FOV, aspect), aspect, 0.1, 200);
+      beginFrame(sky, eye, multiply(proj, lookAt(eye, target)));
+
+      drawMesh(meshes.yard, place(0, 0, 0));
+      for (const bot of bots) drawBot(bot);
+      for (const s of sparks) drawMesh(s.mesh, place(s.x, s.y, s.z, s.life * 9, s.life * 7, 0, 0.07), { glow: 0.6 });
+      for (const bot of bots) {
+        if (!bot.deadFor) drawSeeThrough(meshes.shadow, place(bot.x, 0.02, bot.z, bot.yaw), 0.25);
+      }
+      if (!zoomed && state !== 'over') drawGun(aspect);
+    }
+
+    function drawBot(bot) {
+      // A beaten robot topples backwards and shrinks away.
+      const fall = bot.deadFor / 0.5;
+      const size = 1 - fall * 0.6;
+      const lean = -fall * 1.4;
+      const glow = bot.flash > 0 ? 0.85 : 0;
+      const body = place(bot.x, 0, bot.z, bot.yaw, lean, 0, size);
+      drawMesh(meshes.bot, body, { glow });
+      drawMesh(meshes.eye, body, { glow: 1 });
+      const swing = Math.sin(bot.walk * 4) * 0.6;
+      for (const side of [-1, 1]) {
+        const x = bot.x + Math.cos(bot.yaw) * 0.18 * side * size;
+        const z = bot.z - Math.sin(bot.yaw) * 0.18 * side * size;
+        drawMesh(meshes.leg, place(x, 0.7 * size * (1 - fall * 0.7), z, bot.yaw, swing * side + lean, 0, size), { glow });
+      }
+    }
+
+    // The gun is drawn last, straight in front of the camera, over a cleared depth buffer
+    // so it never sinks into walls.
+    function drawGun(aspect) {
+      gl.clear(gl.DEPTH_BUFFER_BIT);
+      gl.uniformMatrix4fv(uniforms.uViewProj, false, perspective(viewFov((55 * Math.PI) / 180, aspect), aspect, 0.05, 10));
+      gl.uniform3fv(uniforms.uEye, [0, 0, 0]);
+      const gun = GUNS[current];
+      const dip = reloading ? Math.sin((1 - reloading / gun.reload) * Math.PI) : 0;
+      const drawn = drawing / DRAW_TIME;
+      // Further to the middle on tall screens, where there's little room at the side.
+      const side = Math.min(0.2, 0.15 * aspect);
+      const x = side + Math.sin(stride * 2.2) * 0.008;
+      const y = -0.17 + Math.abs(Math.cos(stride * 2.2)) * 0.008 - dip * 0.22 - drawn * 0.2;
+      const z = -0.66 + recoil * 0.05;
+      const pitch = recoil * 0.12 - dip * 0.7;
+      const roll = dip * 0.5;
+      const model = place(x, y, z, 0.05, pitch, roll, GUN_SIZE);
+      drawMesh(meshes.guns[current], model);
+      if (flash > 0) {
+        const m = gun.muzzle;
+        const at = [0, 1, 2].map((i) => model[i] * m[0] + model[4 + i] * m[1] + model[8 + i] * m[2] + model[12 + i]);
+        drawMesh(meshes.flash, place(at[0], at[1], at[2], 0, 0, clock * 40, GUN_SIZE), { glow: 1 });
+      }
+    }
+
+    // ── Input ──
+
+    bindKeys({
+      direction(e) {
+        const move = KEY_MOVES[e.code];
+        if (!move) return false;
+        if (!e.repeat && state !== 'over') {
+          run();
+          if (state === 'running') held[move].add(`key:${e.code}`);
+        }
+        return true;
+      },
+      primary: primaryAction,
+      running: () => state === 'running',
+      pause,
+      other: {
+        KeyR: reload,
+        Digit1: () => selectGun(0),
+        Digit2: () => selectGun(1),
+        Digit3: () => selectGun(2),
+      },
+    });
+
+    addEventListener('keyup', (e) => releaseHeld(held, `key:${e.code}`));
+
+    // Mouse: left button shoots, right button holds the scope.
+    viewArea.addEventListener('mousedown', (e) => {
+      if (state !== 'running' || e.target !== canvas) return;
+      e.preventDefault();
+      const capturing = lockWorks && document.pointerLockElement !== canvas;
+      lockPointer();
+      if (capturing) return;
+      if (e.button === 0) pullTrigger('mouse:0');
+      else if (e.button === 2) {
+        held.scope.add('mouse:2');
+        updateHud();
+        render();
+      }
+    });
+
+    addEventListener('mouseup', (e) => {
+      releaseHeld(held, `mouse:${e.button}`);
+      updateHud();
+    });
+
+    addEventListener('mousemove', (e) => {
+      if (document.pointerLockElement !== canvas && !(e.buttons && e.target === canvas)) return;
+      // Some browsers report a wild jump now and then.
+      const clamp = (v) => Math.max(-250, Math.min(250, v || 0));
+      look(clamp(e.movementX), clamp(e.movementY), LOOK_MOUSE);
+    });
+
+    viewArea.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    viewArea.addEventListener('wheel', (e) => {
+      if (state !== 'running' || !e.deltaY) return;
+      // A trackpad swipe sends a stream of these: only the first of a run counts.
+      const now = performance.now();
+      const fresh = now - wheeledAt > 150;
+      wheeledAt = now;
+      if (!fresh) return;
+      selectGun((current + (e.deltaY > 0 ? 1 : GUNS.length - 1)) % GUNS.length);
+    }, { passive: true });
+
+    // Losing the mouse (Escape, or switching windows) pauses.
+    document.addEventListener('pointerlockchange', () => {
+      if (document.pointerLockElement === canvas) {
+        lockWorks = true;
+        // The lock can arrive after the game has already stopped again.
+        if (state !== 'running') document.exitPointerLock();
+      } else if (state === 'running') {
+        pause();
+        lockLostAt = performance.now();
+      }
+    });
+
+    document.addEventListener('pointerlockerror', lockRefused);
+
+    // Touch: a thumb on the left half moves, any other finger on the view looks.
+    canvas.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse') return;
+      e.preventDefault(); // So no mouse events follow, which would shoot.
+      if (state !== 'running') return;
+      canvas.setPointerCapture(e.pointerId);
+      const box = canvas.getBoundingClientRect();
+      if (!stick && e.clientX < box.left + box.width / 2) stick = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, dy: 0 };
+      else looks.set(e.pointerId, [e.clientX, e.clientY]);
+    });
+
+    function dragLook(e) {
+      const last = looks.get(e.pointerId);
+      if (!last) return;
+      look(e.clientX - last[0], e.clientY - last[1], LOOK_TOUCH);
+      looks.set(e.pointerId, [e.clientX, e.clientY]);
+    }
+
+    canvas.addEventListener('pointermove', (e) => {
+      if (stick && e.pointerId === stick.id) {
+        const clamp = (v) => Math.max(-1, Math.min(1, v / STICK_REACH));
+        stick.dx = clamp(e.clientX - stick.x);
+        stick.dy = clamp(e.clientY - stick.y);
+      } else {
+        dragLook(e);
+      }
+    });
+
+    function liftFinger(e) {
+      if (stick && e.pointerId === stick.id) stick = null;
+      looks.delete(e.pointerId);
+    }
+
+    for (const type of ['pointerup', 'pointercancel']) canvas.addEventListener(type, liftFinger);
+
+    function press(act) {
+      if (state !== 'running') return;
+      if (act === 'reload') reload();
+      else if (act === 'scope' && GUNS[current].scope && !reloading) scopeTouch = !scopeTouch;
+      updateHud();
+      render();
+    }
+
+    // Fire is held; Reload and Scope act once.
+    const padButtons = document.querySelectorAll('.pad button');
+    bindPad(padButtons, {
+      down(button, e) {
+        if (button.dataset.act !== 'fire') {
+          press(button.dataset.act);
+          return;
+        }
+        button.setPointerCapture(e.pointerId);
+        looks.set(e.pointerId, [e.clientX, e.clientY]);
+        pullTrigger(`pad:${e.pointerId}`);
+      },
+      up(e) {
+        releaseHeld(held, `pad:${e.pointerId}`);
+        looks.delete(e.pointerId);
+      },
+      click(button) {
+        if (button.dataset.act !== 'fire') {
+          press(button.dataset.act);
+          return;
+        }
+        // From the keyboard there's no holding: one shot.
+        if (state === 'running') shoot();
+      },
+    });
+    for (const button of padButtons) button.addEventListener('pointermove', dragLook);
+
+    bindPad(slots, {
+      down: (button) => selectGun(slots.indexOf(button)),
+      click: (button) => selectGun(slots.indexOf(button)),
+    });
+
+    bindButtons({ primary: primaryAction, running: () => state === 'running', pause, resume: run, newGame });
+
+    // Pause when the player looks away, and forget what was held then.
+    watchAway(() => {
+      forgetInput();
+      pause();
+    });
+
+    darkScheme.addEventListener('change', () => {
+      readSky();
+      render();
+    });
+    addEventListener('resize', fitView);
+
+    if (initGL(canvas)) buildModels();
+    readSky();
+    newGame();
+    fitView();
+
+    // ── Test hooks ──
+
+    // Lets scripted tests play without waiting for real time.
+    window.__holdout = {
+      reset: newGame,
+      start: run,
+      pause,
+      // Advances the game, then draws.
+      step(seconds) {
+        for (let n = Math.round(seconds * 60); n > 0 && state === 'running'; n--) update(1 / 60);
+        render();
+      },
+      // Turn robot spawning off and place them by hand.
+      spawning(on) {
+        spawning = on;
+      },
+      addBot,
+      place(x, z, yaw = 0, pitch = 0) {
+        Object.assign(player, { x, z, yaw, pitch });
+        render();
+      },
+      select: selectGun,
+      reload,
+      press,
+      trigger(down) {
+        if (down) pullTrigger('test');
+        else releaseHeld(held, 'test');
+      },
+      read: () => ({
+        state, health, score, best, gun: GUNS[current].id, rounds: [...rounds], reloading, scoped: scoped(),
+        x: player.x, z: player.z, yaw: player.yaw, pitch: player.pitch,
+        bots: bots.filter((b) => !b.deadFor).map((b) => ({ x: b.x, z: b.z, health: b.health })),
+      }),
+    };
+  </script>
+</body>
+</html>

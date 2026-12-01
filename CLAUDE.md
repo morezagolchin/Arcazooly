@@ -10,6 +10,7 @@ index.html              home page: one card per game
 engine/                 shared mini engine: core/ (all games), audio/, 2d/, 3d/ (see README.md)
 snake/index.html        Snake (Canvas 2D), the reference page skeleton
 glider/index.html       Glider (low-poly 3D in plain WebGL)
+holdout/                Holdout (first person shooter)
 .claude/agents/         the subagents below
 .claude/scripts/        static checks, screenshots and regression runs (see Checks)
 .claude/plans/          plan files for features (not committed)
@@ -48,6 +49,7 @@ glider/index.html       Glider (low-poly 3D in plain WebGL)
 .claude/scripts/shot.py backroad/index.html /tmp/l.png --eval .claude/scripts/laps.js   # Backroad lap times
 .claude/scripts/walls.js                                   # Backroad collision sweep (Kestrel Pass)
 .claude/scripts/shot.py glider/index.html /tmp/f.png --eval .claude/scripts/flight.js  # Glider flights and controls
+.claude/scripts/shot.py holdout/index.html /tmp/h.png --eval .claude/scripts/holdout.js # Holdout guns, robots and controls
 .claude/scripts/shot.py snake/index.html /tmp/c.png --eval .claude/scripts/controls.js  # controls and loop
 .claude/scripts/shot.py backroad/index.html /tmp/a.png --eval .claude/scripts/audio.js   # Backroad sound requests
 .claude/scripts/refs.py save                               # reference screenshots, before a refactor
@@ -55,8 +57,8 @@ glider/index.html       Glider (low-poly 3D in plain WebGL)
 ```
 
 Run `laps.js` after any change under `backroad/`, and `walls.js` after a change to its
-`track.js`, `car.js` or a track file. Run `flight.js` after any change to Glider, and `controls.js`
-on a game after changing its input or loop, and `audio.js` after changing sound. After a change under `engine/`, run all of these on
+`track.js`, `car.js` or a track file. Run `flight.js` after any change to Glider, `holdout.js` after any change to Holdout, and `controls.js`
+on Snake, Glider or Backroad after changing its input or loop, and `audio.js` after changing sound. After a change under `engine/`, run all of these on
 every game. For a change that should not alter how anything looks, run `refs.py save` before it and
 `refs.py compare` after. When a test script will be useful again, save it in `.claude/scripts/`
 instead of leaving it in a temporary folder.

@@ -36,6 +36,8 @@ BACKROAD = "const B = window.__backroad; localStorage.clear(); B.selectCar({car}
 DRIVE = "B.start(); B.skipCountdown(); B.autopilot(true); B.step({s}); B.pause();" + HIDE_OVERLAY
 GLIDER = "const G = window.__glider; G.reset();"
 
+HOLDOUT = "const H = window.__holdout; H.spawning(false); H.reset(); H.start(); H.place(2, 14, 0.1, -0.03); H.addBot(0, 6); H.addBot(4, 3); H.step(0.6);"
+
 SCENES = {
     "home": ("index.html", ""),
     "backroad-menu": ("backroad/index.html", BACKROAD.format(car=0, track=0)),
@@ -48,6 +50,8 @@ SCENES = {
     "glider-ready": ("glider/index.html", GLIDER),
     "glider-flying": ("glider/index.html", GLIDER + "G.start(); G.steer(1); G.step(0.25); G.steer(0); G.step(0.6); G.pause();" + HIDE_OVERLAY),
     "glider-crashed": ("glider/index.html", GLIDER + "G.start(); G.step(12);"),
+    "holdout-ready": ("holdout/index.html", ""),
+    "holdout-playing": ("holdout/index.html", HOLDOUT + "H.pause();" + HIDE_OVERLAY),
     "snake-ready": ("snake/index.html", "newGame();"),
     "snake-playing": ("snake/index.html", "newGame(); run(); loop.stop(); for (let i = 0; i < 5; i++) step(); draw();" + HIDE_OVERLAY),
 }
