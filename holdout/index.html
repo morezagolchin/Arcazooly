@@ -139,7 +139,6 @@
       display: none;
     }
 
-    .crosshair,
     .hitmark {
       position: absolute;
       top: 50%;
@@ -147,13 +146,45 @@
       translate: -50% -50%;
     }
 
+    /* Four ticks and a dot round the middle. --gap, set from the gun's spread, is how far out
+       the ticks stand: the less accurate the gun, the wider the crosshair. */
     .crosshair {
-      width: 22px;
-      height: 22px;
-      fill: none;
-      stroke: #fff;
-      stroke-width: 2;
-      filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000);
+      --gap: 4px;
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 0;
+      height: 0;
+    }
+
+    .crosshair i {
+      position: absolute;
+      background: #fff;
+      box-shadow: 0 0 1px #000, 0 0 1px #000;
+    }
+
+    .crosshair i:nth-child(odd) {
+      left: -1px;
+      width: 2px;
+      height: 8px;
+    }
+
+    .crosshair i:nth-child(even) {
+      top: -1px;
+      width: 8px;
+      height: 2px;
+    }
+
+    .crosshair i:nth-child(1) { top: calc(-8px - var(--gap)); }
+    .crosshair i:nth-child(2) { left: var(--gap); }
+    .crosshair i:nth-child(3) { top: var(--gap); }
+    .crosshair i:nth-child(4) { left: calc(-8px - var(--gap)); }
+
+    .crosshair i:nth-child(5) {
+      top: -1px;
+      left: -1px;
+      width: 2px;
+      height: 2px;
     }
 
     .hitmark {
@@ -258,6 +289,83 @@
     .slots {
       display: flex;
       gap: 0.35rem;
+    }
+
+    .slot:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
+
+    .cash {
+      color: #8a6400;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      .cash {
+        color: #f2c94c;
+      }
+    }
+
+    .cash-gain {
+      margin-left: 0.3rem;
+      font-size: 0.8em;
+    }
+
+    .cash-gain:empty {
+      display: none;
+    }
+
+    /* What the wall station you stand at offers. */
+    .shop {
+      flex-direction: column;
+      gap: 0.1rem;
+      max-width: 100%;
+      text-align: center;
+    }
+
+    .shop[hidden] {
+      display: none;
+    }
+
+    .shop p {
+      margin: 0;
+    }
+
+    .shop-title {
+      font-size: 1.05rem;
+    }
+
+    .shop-line {
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+
+    .shop-line:empty {
+      display: none;
+    }
+
+    .shop-line.is-warning {
+      color: #ff8a6a;
+    }
+
+    .upgrade-bar {
+      width: 12rem;
+      max-width: 100%;
+      height: 0.5rem;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      border-radius: 3px;
+    }
+
+    .upgrade-bar[hidden] {
+      display: none;
+    }
+
+    .upgrade-bar > i {
+      display: block;
+      width: 0;
+      height: 100%;
+      background: #f2c94c;
     }
 
     .slot {
@@ -412,8 +520,8 @@
       right: var(--hud);
       bottom: var(--hud);
       display: grid;
-      grid-template-columns: 4.5rem 5.5rem;
-      grid-template-rows: 3.5rem 3.5rem;
+      grid-template-columns: 4.5rem 4.5rem 5.5rem;
+      grid-template-rows: 3rem 3rem 3rem;
       gap: 0.5rem;
     }
 
@@ -422,10 +530,14 @@
     }
 
     .pad [data-act='fire'] {
-      grid-area: 1 / 2 / 3 / 3;
+      grid-area: 1 / 3 / 4 / 4;
     }
 
-    .pad [data-act='scope']:disabled {
+    .pad [data-act='upgrade'] {
+      grid-column: 1 / 3;
+    }
+
+    .pad button:disabled {
       opacity: 0.4;
     }
   </style>
@@ -439,7 +551,7 @@
       <div id="hurt" class="hurt"></div>
       <div class="scope"></div>
       <div class="aim" aria-hidden="true">
-        <svg class="crosshair" viewBox="0 0 22 22"><path d="M11 1v6M11 15v6M1 11h6M15 11h6" /></svg>
+        <div id="crosshair" class="crosshair"><i></i><i></i><i></i><i></i><i></i></div>
         <svg id="hitmark" class="hitmark" viewBox="0 0 30 30"><path d="m5 5 6 6m8 8 6 6M25 5l-6 6m-8 8-6 6" /></svg>
       </div>
 
@@ -450,11 +562,20 @@
       </div>
 
       <div class="hud">
+        <div id="shop" class="readout shop" hidden>
+          <p id="shop-title" class="shop-title"></p>
+          <p id="shop-line" class="shop-line"></p>
+          <p id="shop-line2" class="shop-line"></p>
+          <p id="shop-note" class="shop-line is-warning" aria-live="polite"></p>
+          <span id="upgrade-bar" class="upgrade-bar" role="meter" aria-label="Upgrade progress" aria-valuemin="0" aria-valuemax="100" hidden><i></i></span>
+        </div>
         <div class="readout">
           <span id="wave">Wave 1</span>
           <span>Health <span id="health">100</span></span>
           <span id="health-bar" class="health-bar" aria-hidden="true"><i></i></span>
-          <span id="ammo" class="ammo" aria-label="Rounds in the magazine">12 / 12</span>
+          <span class="cash" aria-label="Cash">$<span id="cash">0</span><span id="cash-gain" class="cash-gain"></span></span>
+          <span id="grenades" aria-label="Grenades">Grenades 0</span>
+          <span id="ammo" class="ammo" aria-label="Rounds in the gun, and spare rounds">12 / 24</span>
           <span id="gun-note" class="gun-note" aria-live="polite"></span>
         </div>
         <div class="slots" role="group" aria-label="Guns"></div>
@@ -470,8 +591,11 @@
 
       <div class="pad touch-pad touch-only" role="group" aria-label="Shooting">
         <button type="button" class="ui-button" data-act="scope" aria-pressed="false">Scope</button>
+        <button type="button" class="ui-button" data-act="grenade">Grenade</button>
         <button type="button" class="ui-button primary" data-act="fire">Fire</button>
         <button type="button" class="ui-button" data-act="reload">Reload</button>
+        <button type="button" class="ui-button" data-act="mag" disabled>Mag</button>
+        <button type="button" class="ui-button" data-act="upgrade" disabled>Buy</button>
       </div>
     </div>
 
@@ -511,7 +635,8 @@
           <h2 class="ui-label">How to play</h2>
           <p class="hint">Robots come in waves through the three openings, which only they can pass. Shoot them before they reach you. Each is worth 10, or 15 with a final shot to the head. Health slowly comes back if you aren't hit for a while.</p>
           <p class="hint">Every fifth wave brings a big one, worth 100. The others keep coming until it falls.</p>
-          <p class="hint">Pistol: 12 rounds, one per shot. Rifle: 30 rounds, automatic. Sniper: 5 rounds, powerful, with a scope. Reload when a magazine runs low.</p>
+          <p class="hint">You start with the pistol. Kills, cleared waves and bosses pay cash (a boss most). Spend it at the five stations on the south wall, behind where you start: buy the shotgun (close range, wide spread), rifle (automatic) and sniper (powerful, with a scope), or grenades (two at most).</p>
+          <p class="hint">At a station, upgrade a gun you own up to level 4 (each costs more) and buy spare mags. Mags run out: a reload takes rounds from your spares.</p>
 
           <ul class="keys key-only">
             <li>Move <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows</span></li>
@@ -519,13 +644,17 @@
             <li>Shoot <span>Left button</span></li>
             <li>Scope (sniper) <span>Hold right button</span></li>
             <li>Reload <span><kbd>R</kbd></span></li>
-            <li>Switch gun <span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> or wheel</span></li>
+            <li>Throw a grenade <span><kbd>G</kbd></span></li>
+            <li>Buy a gun or grenade (at a wall station) <span><kbd>E</kbd></span></li>
+            <li>Upgrade the gun (at its station) <span>Hold <kbd>E</kbd> for 5 s</span></li>
+            <li>Buy a spare mag (at its station) <span><kbd>Q</kbd></span></li>
+            <li>Switch gun <span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd><kbd>4</kbd> or wheel</span></li>
             <li>Sound on/off <span><kbd>M</kbd></span></li>
             <li>Pause / resume <span><kbd>Space</kbd>, <kbd>P</kbd> or <kbd>Esc</kbd></span></li>
             <li>Start / play again <span><kbd>Enter</kbd></span></li>
           </ul>
 
-          <p class="hint touch-only">Drag on the left half to move and on the right half to look. Hold Fire to shoot (drag from it to aim too), and tap a gun's name to switch.</p>
+          <p class="hint touch-only">Drag on the left half to move and on the right half to look. Hold Fire to shoot (drag from it to aim too), and tap a gun's name to switch. At a wall station, Buy buys a gun or grenade, and held for 5 seconds upgrades; Mag buys a spare mag.</p>
 
           <site-footer source="https://github.com/morezagolchin/Arcazooly" ai></site-footer>
         </div>
@@ -632,6 +761,15 @@
     const BOSS_HEALTH = 1500; // The first big one…
     const BOSS_HEALTH_GROWTH = 900; // …and this much more each time after.
     const BOSS_EVERY = 5; // Waves.
+    const KILL_CASH = 15;
+    const WAVE_CASH = 30; // For clearing a wave, plus…
+    const WAVE_CASH_GROWTH = 5; // …this much for each wave so far.
+    const BOSS_CASH = 200; // For the first boss, plus…
+    const BOSS_CASH_GROWTH = 50; // …this much for each one before.
+    const START_SPARE_MAGS = 2;
+    const NOTE_TIME = 1.6; // Seconds a shop message stays.
+    const ORDER = [0, 3, 1, 2]; // The guns in the order of their keys: pistol, shotgun, rifle, sniper.
+    const BLAST_TIME = 0.35;
     const BOSS_PACE = 0.65; // Of a robot's speed.
     const WAVE_SIZE = 4; // Robots in the first wave…
     const WAVE_GROWTH = 2; // …and this many more each wave.
@@ -698,6 +836,18 @@
     const ammoEl = document.getElementById('ammo');
     const noteEl = document.getElementById('gun-note');
     const scopeButton = document.querySelector('[data-act="scope"]');
+    const magButton = document.querySelector('[data-act="mag"]');
+    const upgradeButton = document.querySelector('[data-act="upgrade"]');
+    const crosshairEl = document.getElementById('crosshair');
+    const cashEl = document.getElementById('cash');
+    const cashGainEl = document.getElementById('cash-gain');
+    const grenadesEl = document.getElementById('grenades');
+    const shopEl = document.getElementById('shop');
+    const shopTitleEl = document.getElementById('shop-title');
+    const shopLineEl = document.getElementById('shop-line');
+    const shopLine2El = document.getElementById('shop-line2');
+    const shopNoteEl = document.getElementById('shop-note');
+    const upgradeBar = document.getElementById('upgrade-bar');
     const waveEl = document.getElementById('wave');
     const bannerEl = document.getElementById('banner');
     const bossEl = document.getElementById('boss');
@@ -713,6 +863,21 @@
     let bots = []; // { kind, x, z, yaw, health, full, speed, walk, attack, flash, deadFor, gate }
     let sparks = []; // { x, y, z, vx, vy, vz, life, mesh }
     let rounds = []; // Rounds left in each gun's magazine.
+    let reserve = []; // Spare rounds for each gun, from the mags bought for it.
+    let levels = []; // Each gun's level: 0 not owned, then 1 to MAX_LEVEL.
+    let stats = []; // Each gun's numbers at its level.
+    let cash = 0;
+    let gainAmount = 0; // Cash just earned, shown by the total for a moment.
+    let gainFor = 0;
+    let grenades = 0; // Carried.
+    let nades = []; // Grenades in the air: { x, y, z, vx, vy, vz, fuse }
+    let blasts = []; // Explosions fading: { x, y, z, age }
+    let station = null; // The SHOP entry the player stands at.
+    let upgrading = 0; // Seconds the upgrade button has been held at a station.
+    let upgradeLocked = false; // After a purchase, the button must be let go before it upgrades.
+    let shopNote = '';
+    let shopNoteFor = 0;
+    let crosshairGap = -1;
     let current = 0; // Index into GUNS.
     let cooldowns = []; // Seconds until each gun can shoot again.
     let drawing = 0; // Seconds left of bringing up a gun just switched to.
@@ -740,7 +905,7 @@
     let sky = SKIES.light;
 
     // Held down, by where it comes from ('key:KeyW', 'mouse:0', 'pad:3', …).
-    const held = createHeld(['forward', 'back', 'left', 'right', 'fire', 'scope']);
+    const held = createHeld(['forward', 'back', 'left', 'right', 'fire', 'scope', 'upgrade']);
     let stick = null; // The moving thumb: { id, x, y, dx, dy }.
     let looks = new Map(); // Looking fingers: pointer id → last position.
 
@@ -865,6 +1030,13 @@
         shadow: upload(shadowMesh()),
         flash: upload(flashMesh()),
         guns: GUNS.map((g) => upload(gunMesh(g.id))),
+        wallGuns: GUNS.map((g) => upload(wallGunMesh(g.id, 1.7))),
+        shop: upload(shopMesh()),
+        wallGrenade: upload(grenadeMesh(true)),
+        grenade: upload(grenadeMesh()),
+        lampOn: upload(cubeMesh(hex('#ffd45e'))),
+        lampOff: upload(cubeMesh(hex('#26242b'))),
+        blast: upload(cubeMesh(hex('#ff9a3d'))),
         spark: upload(cubeMesh(PALETTE.spark)),
         dust: upload(cubeMesh(PALETTE.dust)),
         scrap: upload(cubeMesh(PALETTE.bot)),
@@ -880,7 +1052,18 @@
       sinceHit = REGEN_DELAY;
       bots = [];
       sparks = [];
-      rounds = GUNS.map((g) => g.mag);
+      levels = GUNS.map((g, i) => (i === 0 ? 1 : 0));
+      stats = GUNS.map((g, i) => gunAt(g, Math.max(1, levels[i])));
+      rounds = stats.map((g) => g.mag);
+      reserve = stats.map((g, i) => (i === 0 ? START_SPARE_MAGS * g.mag : 0));
+      cash = gainAmount = gainFor = grenades = 0;
+      nades = [];
+      blasts = [];
+      station = null;
+      upgrading = 0;
+      upgradeLocked = false;
+      shopNote = '';
+      shopNoteFor = 0;
       current = 0;
       cooldowns = GUNS.map(() => 0);
       drawing = reloading = recoil = flash = hitShown = 0;
@@ -899,10 +1082,11 @@
       render();
     }
 
-    const scoped = () => !!GUNS[current].scope && !reloading && (scopeTouch || held.scope.size > 0);
+    const owned = (i) => levels[i] > 0;
+    const scoped = () => !!stats[current].scope && !reloading && (scopeTouch || held.scope.size > 0);
 
     function selectGun(index) {
-      if (state !== 'running' || index === current || !GUNS[index]) return;
+      if (state !== 'running' || index === current || !GUNS[index] || !owned(index)) return;
       current = index;
       holdoutAudio.play('switch');
       reloading = 0; // Switching away drops a reload.
@@ -915,8 +1099,12 @@
     }
 
     function reload() {
-      if (state !== 'running' || reloading || rounds[current] >= GUNS[current].mag) return;
-      reloading = GUNS[current].reload;
+      if (state !== 'running' || reloading || rounds[current] >= stats[current].mag) return;
+      if (!reserve[current]) {
+        holdoutAudio.play('empty');
+        return;
+      }
+      reloading = stats[current].reload;
       holdoutAudio.play('reload');
       scopeTouch = false;
       updateHud();
@@ -924,7 +1112,7 @@
 
     // One pull of the trigger, or the next round of an automatic one.
     function shoot() {
-      const gun = GUNS[current];
+      const gun = stats[current];
       if (cooldowns[current] > 0 || drawing > 0 || reloading || !rounds[current]) return;
       const spread = scoped() ? gun.scopedSpread : gun.spread;
       rounds[current]--;
@@ -933,28 +1121,39 @@
       recoil = 1;
       flash = 0.05;
 
-      const yaw = player.yaw + rand(-spread, spread);
-      const pitch = player.pitch + rand(-spread, spread);
-      const dir = [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)];
       const eye = [player.x, EYE_HEIGHT, player.z];
-
-      let reach = rayWorld(eye, dir);
-      let target = null;
-      let head = false;
-      for (const bot of bots) {
-        if (bot.deadFor) continue;
-        const hit = rayBot(eye, dir, bot);
-        if (hit.t < reach) {
-          reach = hit.t;
-          target = bot;
-          head = hit.head;
+      const pellets = gun.pellets || 1;
+      const hits = new Map(); // Each robot hit, and what it took from this shot.
+      for (let n = 0; n < pellets; n++) {
+        const yaw = player.yaw + rand(-spread, spread);
+        const pitch = player.pitch + rand(-spread, spread);
+        const dir = [-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)];
+        // Shot that scatters has a range; others fly on until they hit something.
+        const limit = gun.range || Infinity;
+        let reach = Math.min(rayWorld(eye, dir), limit);
+        let target = null;
+        let head = false;
+        for (const bot of bots) {
+          if (bot.deadFor) continue;
+          const hit = rayBot(eye, dir, bot);
+          if (hit.t < reach) {
+            reach = hit.t;
+            target = bot;
+            head = hit.head;
+          }
         }
+        if (reach < Math.min(100, limit)) {
+          const at = [0, 1, 2].map((i) => eye[i] + dir[i] * (reach - 0.05));
+          burst(at, target ? meshes.spark : meshes.dust, pellets > 1 ? 2 : target ? 6 : 3, 2.5);
+        }
+        if (!target) continue;
+        const fade = gun.range ? 1 - (1 - PELLET_FALLOFF) * (reach / gun.range) : 1;
+        const seen = hits.get(target) || { amount: 0, head: false };
+        seen.amount += gun.damage * fade * (head ? HEADSHOT : 1);
+        seen.head ||= head;
+        hits.set(target, seen);
       }
-      if (reach < 100) {
-        const at = [0, 1, 2].map((i) => eye[i] + dir[i] * (reach - 0.05));
-        burst(at, target ? meshes.spark : meshes.dust, target ? 6 : 3, 2.5);
-      }
-      if (target) damage(target, gun.damage * (head ? HEADSHOT : 1), head);
+      for (const [bot, { amount, head }] of hits) damage(bot, amount, head);
       player.pitch = Math.min(1.45, player.pitch + gun.kick);
       updateHud();
     }
@@ -993,12 +1192,19 @@
         announce('Boss down!');
       }
       score += bot.kind.points + (head ? HEAD_POINTS : 0);
+      earn(boss ? BOSS_CASH + Math.max(0, Math.floor(wave / BOSS_EVERY) - 1) * BOSS_CASH_GROWTH : KILL_CASH);
       // Saved straight away, so it's kept even if the tab is closed mid-game.
       if (score > best) {
         best = score;
         bestScore.set(GAME, best);
       }
       updateScore();
+    }
+
+    function earn(amount) {
+      cash += amount;
+      gainAmount = gainFor > 0 ? gainAmount + amount : amount;
+      gainFor = 1.2;
     }
 
     function burst([x, y, z], mesh, count, speed) {
@@ -1069,11 +1275,13 @@
         spawnIn = Math.max(0.7, 2 - wave * 0.1);
       } else if (!toSpawn && !boss && !alive) {
         nextWaveIn = WAVE_BREAK;
+        const bonus = WAVE_CASH + WAVE_CASH_GROWTH * wave;
+        earn(bonus);
         // After a boss, its own fanfare is enough.
         if (bossWave() && bannerFor) {
-          announce(`Boss down! Wave ${wave} cleared`);
+          announce(`Boss down! Wave ${wave} cleared · +$${bonus}`);
         } else {
-          announce(`Wave ${wave} cleared`);
+          announce(`Wave ${wave} cleared · +$${bonus}`);
           holdoutAudio.play('cleared');
         }
       }
@@ -1172,12 +1380,22 @@
       if (reloading) {
         reloading = tick(reloading);
         if (!reloading) {
-          rounds[current] = GUNS[current].mag;
+          const take = Math.min(stats[current].mag - rounds[current], reserve[current]);
+          rounds[current] += take;
+          reserve[current] -= take;
           holdoutAudio.play('reloaded');
         }
       }
       // Automatic guns fire for as long as the trigger is held; the others once per pull (see pullTrigger).
-      if (GUNS[current].auto && held.fire.size) shoot();
+      if (stats[current].auto && held.fire.size) shoot();
+
+      station = shopAt(player);
+      updateUpgrade(dt);
+      updateNades(dt);
+      for (const b of blasts) b.age += dt;
+      blasts = blasts.filter((b) => b.age < BLAST_TIME);
+      gainFor = Math.max(0, gainFor - dt);
+      shopNoteFor = Math.max(0, shopNoteFor - dt);
 
       recoil = Math.max(0, recoil - dt * 8);
       flash = Math.max(0, flash - dt);
@@ -1211,6 +1429,166 @@
       const reached = wave ? `Wave ${wave} · ` : '';
       const result = reached + (score > bestAtStart ? `Score ${score} · new best!` : `Score ${score} · best ${best}`);
       showMessage('Overrun!', result, 'Play again');
+    }
+
+    // ── Shop and grenades ──
+
+    const spareCap = (i) => MAX_SPARE_MAGS * stats[i].mag;
+
+    function say(text) {
+      shopNote = text;
+      shopNoteFor = NOTE_TIME;
+    }
+
+    // Takes the price if there's enough cash.
+    function spend(price) {
+      if (cash >= price) {
+        cash -= price;
+        return true;
+      }
+      holdoutAudio.play('deny');
+      say(`Not enough cash: $${price}`);
+      return false;
+    }
+
+    // Sets a gun's level and returns how much its magazine grew.
+    function setLevel(i, level) {
+      const before = stats[i].mag;
+      levels[i] = level;
+      stats[i] = gunAt(GUNS[i], Math.max(1, level));
+      return stats[i].mag - before;
+    }
+
+    // One press of the buy button at a station: a gun not yet owned, or a grenade.
+    function buyAtStation() {
+      if (state !== 'running' || !station) return;
+      upgradeLocked = true;
+      if (station.grenade) {
+        if (grenades >= GRENADE.max) {
+          say(`You can carry ${GRENADE.max} grenades`);
+          holdoutAudio.play('deny');
+        } else if (spend(GRENADE.price)) {
+          grenades++;
+          holdoutAudio.play('buy');
+        }
+      } else if (!owned(station.gun)) {
+        const i = station.gun;
+        if (!spend(GUNS[i].price)) return;
+        setLevel(i, 1);
+        rounds[i] = stats[i].mag;
+        reserve[i] = stats[i].mag;
+        holdoutAudio.play('buy');
+        selectGun(i);
+      } else {
+        upgradeLocked = false; // Owned: holding is what upgrades.
+      }
+      updateHud();
+    }
+
+    function buyMag() {
+      if (state !== 'running' || !station || station.grenade || !owned(station.gun)) return;
+      const i = station.gun;
+      if (reserve[i] >= spareCap(i)) {
+        say('Spare mags full');
+        holdoutAudio.play('deny');
+      } else if (spend(GUNS[i].magPrice)) {
+        reserve[i] = Math.min(spareCap(i), reserve[i] + stats[i].mag);
+        holdoutAudio.play('buy');
+      }
+      updateHud();
+    }
+
+    // The gun a held upgrade button is working on, if any.
+    const upgradeTarget = () => (station && !station.grenade && owned(station.gun) && levels[station.gun] < MAX_LEVEL ? station.gun : -1);
+    const upgradeCost = (i) => GUNS[i].upgrades[levels[i] - 1];
+
+    function updateUpgrade(dt) {
+      if (!held.upgrade.size) upgradeLocked = false;
+      const i = upgradeTarget();
+      if (i < 0 || !held.upgrade.size || upgradeLocked) {
+        upgrading = 0;
+        return;
+      }
+      if (cash < upgradeCost(i)) {
+        holdoutAudio.play('deny');
+        say(`Not enough cash: $${upgradeCost(i)}`);
+        upgrading = 0;
+        upgradeLocked = true; // Said once, until the button is let go.
+        return;
+      }
+      upgrading += dt;
+      if (upgrading < HOLD_TO_UPGRADE) return;
+      cash -= upgradeCost(i);
+      rounds[i] += setLevel(i, levels[i] + 1);
+      upgrading = 0;
+      upgradeLocked = true;
+      holdoutAudio.play('upgrade');
+      say(`${GUNS[i].name} is level ${levels[i]}`);
+    }
+
+    function throwGrenade() {
+      if (state !== 'running') return;
+      if (!grenades) {
+        holdoutAudio.play('deny');
+        say('No grenades: buy one at the wall');
+        updateHud();
+        return;
+      }
+      grenades--;
+      const cos = Math.cos(player.pitch);
+      const dir = [-Math.sin(player.yaw) * cos, Math.sin(player.pitch), -Math.cos(player.yaw) * cos];
+      const speed = 13;
+      nades.push({
+        x: player.x + dir[0] * 0.5, y: EYE_HEIGHT - 0.2, z: player.z + dir[2] * 0.5,
+        vx: dir[0] * speed, vy: dir[1] * speed + 3, vz: dir[2] * speed, fuse: GRENADE.fuse,
+      });
+      holdoutAudio.play('throw');
+      updateHud();
+    }
+
+    function updateNades(dt) {
+      for (const n of nades) {
+        n.fuse -= dt;
+        n.vy -= 16 * dt;
+        n.x += n.vx * dt;
+        n.y += n.vy * dt;
+        n.z += n.vz * dt;
+        if (n.y < 0.12) {
+          n.y = 0.12;
+          n.vy = Math.abs(n.vy) > 1.5 ? -n.vy * 0.4 : 0;
+          const drag = Math.max(0, 1 - 4 * dt); // Rolling to a stop.
+          n.vx *= drag;
+          n.vz *= drag;
+        }
+        // Bounces off the walls and blocks.
+        const before = { x: n.x, z: n.z };
+        collide(n, 0.12);
+        if (n.x !== before.x) n.vx *= -0.4;
+        if (n.z !== before.z) n.vz *= -0.4;
+      }
+      for (const n of nades) if (n.fuse <= 0) explode(n);
+      nades = nades.filter((n) => n.fuse > 0);
+    }
+
+    function explode(n) {
+      blasts.push({ x: n.x, y: Math.max(n.y, 0.5), z: n.z, age: 0 });
+      burst([n.x, 0.4, n.z], meshes.spark, 30, 7);
+      burst([n.x, 0.4, n.z], meshes.dust, 20, 5);
+      holdoutAudio.play('boom');
+      // A crate or wall in the way shields whoever is behind it.
+      const exposed = (p) => !BLOCKS.some((b) => walkHits(n, p, b, 0));
+      const strength = (d) => 1 - 0.8 * (d / GRENADE.radius);
+      for (const bot of bots) {
+        if (bot.deadFor) continue;
+        const d = Math.max(0, gap(bot, n) - bot.kind.radius);
+        if (d < GRENADE.radius && exposed(bot)) damage(bot, GRENADE.damage * strength(d), false);
+      }
+      const d = gap(player, n);
+      if (d < GRENADE.radius && exposed(player) && health > 0) {
+        health = Math.max(0, health - GRENADE.selfDamage * strength(d));
+        sinceHit = 0;
+        holdoutAudio.play('hurt');
+      }
     }
 
     // ── Controls ──
@@ -1312,11 +1690,12 @@
       showScore(score, best, score > bestAtStart);
     }
 
-    const slots = GUNS.map((gun, i) => {
+    // One per gun, in key order; slots[k] is for GUNS[ORDER[k]].
+    const slots = ORDER.map((i, k) => {
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'slot';
-      button.innerHTML = `<span class="key-only">${i + 1} </span>${gun.name}`;
+      button.innerHTML = `<span class="key-only">${k + 1} </span>${GUNS[i].name}`;
       document.querySelector('.slots').append(button);
       return button;
     });
@@ -1341,15 +1720,24 @@
 
     function updateHud() {
       if (!rounds.length) return;
-      const gun = GUNS[current];
+      const gun = stats[current];
       const hp = Math.ceil(health);
       setText(healthEl, String(hp));
       healthBar.firstElementChild.style.width = `${hp}%`;
       healthBar.classList.toggle('is-low', hp <= 30);
-      setText(ammoEl, `${rounds[current]} / ${gun.mag}`);
+      setText(ammoEl, `${rounds[current]} / ${reserve[current]}`);
       const how = touchScreen.matches ? 'tap Reload' : 'press R';
-      setText(noteEl, reloading ? 'Reloading…' : rounds[current] ? '' : `Empty: ${how}`);
-      slots.forEach((slot, i) => slot.setAttribute('aria-pressed', String(i === current)));
+      const empty = reserve[current] ? `Empty: ${how}` : 'Out of ammo: buy a mag at the wall';
+      setText(noteEl, reloading ? 'Reloading…' : rounds[current] ? '' : empty);
+      slots.forEach((slot, k) => {
+        slot.setAttribute('aria-pressed', String(ORDER[k] === current));
+        slot.disabled = !owned(ORDER[k]);
+      });
+      setText(cashEl, String(cash));
+      setText(cashGainEl, gainFor > 0 ? `+${gainAmount}` : '');
+      setText(grenadesEl, `Grenades ${grenades}`);
+      updateShop();
+      updateCrosshair();
       setText(waveEl, `Wave ${Math.max(1, wave)}`);
       const boss = findBoss();
       bossEl.hidden = !boss || state === 'ready' || state === 'over';
@@ -1366,10 +1754,69 @@
       hurtEl.style.opacity = state === 'over' ? 1 : Math.max(0, 1 - sinceHit / 0.6);
     }
 
+    // What the station you stand at offers, in the panel above the gun names.
+    function updateShop() {
+      const open = !!station && state === 'running';
+      shopEl.hidden = !open;
+      const touch = touchScreen.matches;
+      const buy = touch ? 'Buy' : 'Press E to buy';
+      let title = '';
+      let line = '';
+      let line2 = '';
+      let progress = false;
+      if (open && station.grenade) {
+        title = `Grenades ${grenades} / ${GRENADE.max} · $${GRENADE.price}`;
+        line = grenades < GRENADE.max ? buy : 'Carrying the most';
+        line2 = touch ? 'Throw with Grenade' : 'Throw with G';
+      } else if (open && !owned(station.gun)) {
+        const gun = GUNS[station.gun];
+        title = `${gun.name} · $${gun.price}`;
+        line = buy;
+      } else if (open) {
+        const i = station.gun;
+        title = `${GUNS[i].name} · level ${levels[i]} of ${MAX_LEVEL}`;
+        if (levels[i] < MAX_LEVEL) {
+          line = `${touch ? 'Hold Upgrade' : 'Hold E'} to upgrade · $${upgradeCost(i)}`;
+          progress = true;
+        } else {
+          line = 'Fully upgraded';
+        }
+        line2 = `${touch ? 'Mag' : 'Q'}: spare mag $${GUNS[i].magPrice} · ${Math.ceil(reserve[i] / stats[i].mag)} / ${MAX_SPARE_MAGS}`;
+      }
+      setText(shopTitleEl, title);
+      setText(shopLineEl, line);
+      setText(shopLine2El, line2);
+      setText(shopNoteEl, shopNoteFor > 0 ? shopNote : '');
+      upgradeBar.hidden = !progress;
+      if (progress) {
+        const percent = Math.round((upgrading / HOLD_TO_UPGRADE) * 100);
+        upgradeBar.firstElementChild.style.width = `${percent}%`;
+        upgradeBar.setAttribute('aria-valuenow', String(percent));
+      }
+      const atGun = open && !station.grenade && owned(station.gun);
+      magButton.disabled = !atGun;
+      upgradeButton.disabled = !open;
+      upgradeButton.textContent = atGun ? 'Upgrade' : 'Buy';
+    }
+
+    // The crosshair's ticks stand as far out as the gun's current spread reaches on screen.
+    function updateCrosshair() {
+      const gun = stats[current];
+      const spread = scoped() ? gun.scopedSpread : gun.spread;
+      const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight);
+      const px = (Math.tan(spread) / Math.tan(viewFov(FOV, aspect) / 2)) * (canvas.clientHeight / 2);
+      const gap = Math.round(Math.max(3, px) * 2) / 2;
+      if (gap === crosshairGap) return;
+      crosshairGap = gap;
+      crosshairEl.style.setProperty('--gap', `${gap}px`);
+    }
+
     // ── Drawing ──
 
     function fitView() {
       fitCanvas(canvas);
+      crosshairGap = -1;
+      updateHud();
       render();
     }
 
@@ -1388,7 +1835,9 @@
       beginFrame(sky, eye, multiply(proj, lookAt(eye, target)));
 
       drawMesh(meshes.yard, place(0, 0, 0));
+      drawShop();
       for (const bot of bots) drawBot(bot);
+      for (const n of nades) drawMesh(meshes.grenade, place(n.x, n.y, n.z, n.fuse * 9, n.fuse * 11, 0, 1));
       for (const s of sparks) drawMesh(s.mesh, place(s.x, s.y, s.z, s.life * 9, s.life * 7, 0, 0.07), { glow: 0.6 });
       for (const bot of bots) {
         if (!bot.deadFor) drawSeeThrough(meshes.shadow, place(bot.x, 0.02, bot.z, bot.yaw, 0, 0, bot.kind.size), 0.25);
@@ -1400,9 +1849,32 @@
         const { x, z } = gatePoint(gate, YARD + 0.3, 0);
         drawMesh(meshes.barrier, place(x, 0, z, gate.out[0] ? Math.PI / 2 : 0), { glow: 1, alpha: 0.45 });
       }
+      for (const b of blasts) {
+        const t = b.age / BLAST_TIME;
+        drawMesh(meshes.blast, place(b.x, b.y, b.z, t * 3, t * 2, 0, GRENADE.radius * 2 * (0.25 + 0.75 * Math.sqrt(t))), { glow: 1, alpha: 0.55 * (1 - t) });
+      }
       gl.depthMask(true);
       gl.disable(gl.BLEND);
       if (!zoomed && state !== 'over') drawGun(aspect);
+    }
+
+    // The plaques on the south wall. A gun's silhouette lights up once it's bought, and its four
+    // lamps show the level (a grenade's, how many are carried).
+    function drawShop() {
+      drawMesh(meshes.shop, place(0, 0, 0));
+      for (const s of SHOP) {
+        const lit = s.grenade ? grenades : levels[s.gun];
+        const at = place(s.x, 1.78, SHOP_Z - 0.17, 0, 0, 0, 1);
+        const mesh = s.grenade ? meshes.wallGrenade : meshes.wallGuns[s.gun];
+        if (lit > 0) drawMesh(mesh, at, { glow: 1 });
+        else drawSeeThrough(mesh, at, 0.14);
+        for (let k = 0; k < MAX_LEVEL; k++) {
+          const x = s.x + (k - 1.5) * 0.3;
+          const max = s.grenade ? GRENADE.max : MAX_LEVEL;
+          if (s.grenade && k >= max) continue;
+          drawMesh(k < lit ? meshes.lampOn : meshes.lampOff, place(x, 1.05, SHOP_Z - 0.2, 0, 0, 0, 0.12), { glow: k < lit ? 1 : 0 });
+        }
+      }
     }
 
     function drawBot(bot) {
@@ -1429,7 +1901,7 @@
       gl.clear(gl.DEPTH_BUFFER_BIT);
       gl.uniformMatrix4fv(uniforms.uViewProj, false, perspective(viewFov((55 * Math.PI) / 180, aspect), aspect, 0.05, 10));
       gl.uniform3fv(uniforms.uEye, [0, 0, 0]);
-      const gun = GUNS[current];
+      const gun = stats[current];
       const dip = reloading ? Math.sin((1 - reloading / gun.reload) * Math.PI) : 0;
       const drawn = drawing / DRAW_TIME;
       // Further to the middle on tall screens, where there's little room at the side.
@@ -1469,9 +1941,17 @@
       other: {
         KeyR: reload,
         KeyM: toggleSound,
-        Digit1: () => selectGun(0),
-        Digit2: () => selectGun(1),
-        Digit3: () => selectGun(2),
+        KeyG: throwGrenade,
+        KeyQ: buyMag,
+        KeyE() {
+          if (state !== 'running') return;
+          held.upgrade.add('key:KeyE');
+          buyAtStation();
+        },
+        Digit1: () => selectGun(ORDER[0]),
+        Digit2: () => selectGun(ORDER[1]),
+        Digit3: () => selectGun(ORDER[2]),
+        Digit4: () => selectGun(ORDER[3]),
       },
     });
 
@@ -1513,7 +1993,10 @@
       const fresh = now - wheeledAt > 150;
       wheeledAt = now;
       if (!fresh) return;
-      selectGun((current + (e.deltaY > 0 ? 1 : GUNS.length - 1)) % GUNS.length);
+      const step = e.deltaY > 0 ? 1 : GUNS.length - 1;
+      let k = ORDER.indexOf(current);
+      do k = (k + step) % GUNS.length; while (!owned(ORDER[k]));
+      selectGun(ORDER[k]);
     }, { passive: true });
 
     // Losing the mouse (Escape, or switching windows) pauses.
@@ -1568,15 +2051,24 @@
     function press(act) {
       if (state !== 'running') return;
       if (act === 'reload') reload();
-      else if (act === 'scope' && GUNS[current].scope && !reloading) scopeTouch = !scopeTouch;
+      else if (act === 'grenade') throwGrenade();
+      else if (act === 'mag') buyMag();
+      else if (act === 'upgrade') buyAtStation();
+      else if (act === 'scope' && stats[current].scope && !reloading) scopeTouch = !scopeTouch;
       updateHud();
       render();
     }
 
-    // Fire is held; Reload and Scope act once.
+    // Fire and Upgrade are held; the others act once.
     const padButtons = document.querySelectorAll('.pad button');
     bindPad(padButtons, {
       down(button, e) {
+        if (button.dataset.act === 'upgrade') {
+          button.setPointerCapture(e.pointerId);
+          held.upgrade.add(`pad:${e.pointerId}`);
+          press('upgrade');
+          return;
+        }
         if (button.dataset.act !== 'fire') {
           press(button.dataset.act);
           return;
@@ -1601,8 +2093,8 @@
     for (const button of padButtons) button.addEventListener('pointermove', dragLook);
 
     bindPad(slots, {
-      down: (button) => selectGun(slots.indexOf(button)),
-      click: (button) => selectGun(slots.indexOf(button)),
+      down: (button) => selectGun(ORDER[slots.indexOf(button)]),
+      click: (button) => selectGun(ORDER[slots.indexOf(button)]),
     });
 
     bindButtons({ primary: primaryAction, running: () => state === 'running', pause, resume: run, newGame });
@@ -1675,14 +2167,47 @@
       select: selectGun,
       reload,
       press,
+      // Owns every gun at level 1 with full mags and spares, and carries two grenades.
+      unlockAll() {
+        levels = GUNS.map(() => 1);
+        stats = GUNS.map((g) => gunAt(g, 1));
+        rounds = stats.map((g) => g.mag);
+        reserve = stats.map((g) => MAX_SPARE_MAGS * g.mag);
+        grenades = GRENADE.max;
+        updateHud();
+      },
+      setCash(n) {
+        cash = n;
+        updateHud();
+      },
+      // Puts the player at a station (index into SHOP), facing the wall.
+      goTo(k) {
+        Object.assign(player, { x: SHOP[k].x, z: YARD - 1, yaw: Math.PI, pitch: 0 });
+        station = shopAt(player);
+        updateHud();
+        render();
+      },
+      buy: buyAtStation,
+      buyMag,
+      throwGrenade,
+      upgradeKey(down) {
+        if (down) {
+          held.upgrade.add('test');
+          buyAtStation();
+        } else {
+          releaseHeld(held, 'test');
+        }
+      },
       trigger(down) {
         if (down) pullTrigger('test');
         else releaseHeld(held, 'test');
       },
       read: () => ({
-        state, health, score, best, gun: GUNS[current].id, rounds: [...rounds], reloading, scoped: scoped(),
+        state, health, score, best, gun: stats[current].id, rounds: [...rounds], reloading, scoped: scoped(),
         x: player.x, z: player.z, yaw: player.yaw, pitch: player.pitch,
         wave, toSpawn, nextWaveIn,
+        cash, levels: [...levels], reserve: [...reserve], grenades, nades: nades.length, upgrading, station: station ? SHOP.indexOf(station) : -1,
+        crosshair: crosshairGap, note: shopNoteFor > 0 ? shopNote : '',
         bots: bots.filter((b) => !b.deadFor).map((b) => ({ x: b.x, z: b.z, health: b.health, boss: b.kind === BOSS, entering: !!b.gate })),
       }),
     };

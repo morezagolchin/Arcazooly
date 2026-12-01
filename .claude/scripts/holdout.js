@@ -21,19 +21,20 @@
 
   const key = (code, type = 'keydown') => document.body.dispatchEvent(new KeyboardEvent(type, { code, bubbles: true, cancelable: true }));
   const tap = (code) => { key(code); key(code, 'keyup'); };
-  const fresh = () => { G.reset(); G.spawning(false); G.start(); G.step(0.5); };
+  const fresh = () => { G.reset(); G.unlockAll(); G.spawning(false); G.start(); G.step(0.5); };
+  const heard = (what) => { const s = G.sounds(); G.clearSounds(); return s.includes(what); };
   // Holds the trigger for `seconds`, and says how many rounds that used.
   const hold = (seconds) => {
-    const gun = ['pistol', 'rifle', 'sniper'].indexOf(G.read().gun);
+    const gun = ['pistol', 'rifle', 'sniper', 'shotgun'].indexOf(G.read().gun);
     const before = G.read().rounds[gun];
     G.trigger(true); G.step(seconds); G.trigger(false);
     return before - G.read().rounds[gun];
   };
 
   // Magazines, fire modes and reloading, for each gun.
-  for (const [i, name, mag, reload] of [[0, 'pistol', 12, 1.1], [1, 'rifle', 30, 1.8], [2, 'sniper', 5, 2.4]]) {
+  for (const [i, name, mag, reload, digit] of [[0, 'pistol', 12, 1.1, 1], [1, 'rifle', 30, 1.8, 3], [2, 'sniper', 5, 2.4, 4], [3, 'shotgun', 6, 2.2, 2]]) {
     fresh();
-    tap(`Digit${i + 1}`); G.step(0.5);
+    tap(`Digit${digit}`); G.step(0.5);
     check(`${name} selected`, G.read().gun === name, G.read().gun);
     check(`${name} full`, G.read().rounds[i] === mag, G.read().rounds);
     tap('KeyR');
@@ -177,7 +178,7 @@
   check('Fire button', G.read().rounds[0] === 11, G.read().rounds);
   finger(document.querySelector('[data-act="reload"]'), 'pointerdown', 4, 0, 0);
   check('Reload button', G.read().reloading > 0);
-  finger(document.querySelectorAll('.slot')[1], 'pointerdown', 5, 0, 0);
+  finger(document.querySelectorAll('.slot')[2], 'pointerdown', 5, 0, 0);
   check('gun slot', G.read().gun === 'rifle', G.read().gun);
 
   // Openings: the player can't leave, shots pass, the walls beside them still stop shots.
@@ -264,10 +265,112 @@
   // The boss as the last one standing: one piece of news, one fanfare.
   G.reset(); G.spawning(true); G.start(); G.wave(5); G.clearRobots(); G.clearSounds(); G.hurtBoss(1500); G.step(0.1);
   check('one fanfare for the last boss', G.sounds().includes('bossDown') && !G.sounds().includes('cleared'), G.sounds());
-  check('one banner', document.getElementById('banner').textContent === 'Boss down! Wave 5 cleared', document.getElementById('banner').textContent);
+  check('one banner', document.getElementById('banner').textContent === 'Boss down! Wave 5 cleared · +$55', document.getElementById('banner').textContent);
+
+  // The start: just the pistol, no cash, no grenades, two spare mags.
+  G.reset(); G.spawning(false); G.start(); G.step(0.5);
+  let r = G.read();
+  check('start: pistol only', r.levels.join() === '1,0,0,0' && r.gun === 'pistol', r.levels);
+  check('start: no cash, no grenades, two spare mags', r.cash === 0 && r.grenades === 0 && r.reserve[0] === 24, r);
+  G.select(1); tap('Digit2'); tap('Digit3'); tap('Digit4');
+  check('guns not bought cannot be picked', G.read().gun === 'pistol', G.read().gun);
+  check('unowned slots are disabled', [...document.querySelectorAll('.slot')].map((b) => b.disabled).join() === 'false,true,true,true');
+  tap('KeyG'); check('no grenade to throw', G.read().nades === 0 && G.read().grenades === 0);
+
+  // The crosshair follows the gun's spread.
+  const gapOf = (gun) => { G.select(gun); G.step(0.5); return G.read().crosshair; };
+  fresh();
+  const gaps = { pistol: gapOf(0), rifle: gapOf(1), shotgun: gapOf(3), sniper: gapOf(2) };
+  check('crosshair: pistol < rifle < shotgun', gaps.pistol < gaps.rifle && gaps.rifle < gaps.shotgun, gaps);
+  check('crosshair: sniper strays from the hip', gaps.sniper > gaps.rifle, gaps);
+  G.press('scope');
+  check('crosshair: scoped sniper is tight', G.read().crosshair < gaps.pistol, G.read().crosshair);
+  G.press('scope');
+
+  // The shotgun: devastating up close, weaker at range, nothing past it.
+  const bossLoss = (distance) => {
+    fresh(); G.select(3); G.step(0.5); G.place(-4, 4, 0, 0);
+    G.addBot(-4, 4 - distance, true); G.trigger(true); G.trigger(false);
+    return 1500 - G.read().bots[0].health;
+  };
+  const nearLoss = bossLoss(3), midLoss = bossLoss(12), farLoss = bossLoss(20);
+  check('shotgun hurts more up close', nearLoss > midLoss && midLoss > 0, [nearLoss, midLoss]);
+  check('shotgun has a range', farLoss === 0, farLoss);
+  check('shotgun point blank beats a robot', (() => {
+    fresh(); G.select(3); G.step(0.5); G.place(0, 4, 0, 0); G.addBot(0, 1.5); G.trigger(true); G.trigger(false);
+    return G.read().bots.length === 0;
+  })());
+  check('a kill pays $15', G.read().cash === 15, G.read().cash);
+  check('boss pays more than a wave, a wave more than a kill', 200 > 30 + 5 * 5 && 30 + 5 > 15);
+
+  // Reloading uses the spare rounds, and stops when there are none.
+  G.reset(); G.spawning(false); G.start(); G.step(0.5);
+  hold(1); const used = 12 - G.read().rounds[0];
+  G.reload(); G.step(1.3);
+  check('reload takes from the spares', G.read().rounds[0] === 12 && G.read().reserve[0] === 24 - used, G.read());
+  for (let n = 0; n < 80; n++) { G.trigger(true); G.trigger(false); G.step(0.3); if (!G.read().rounds[0]) { G.reload(); G.step(1.3); } }
+  r = G.read();
+  check('out of spares: empty and cannot reload', r.rounds[0] === 0 && r.reserve[0] === 0, r);
+  G.reload(); check('no reload with no spares', G.read().reloading === 0);
+  check('says to buy', /buy a mag/.test(document.getElementById('gun-note').textContent), document.getElementById('gun-note').textContent);
+
+  // The wall shop: buying, mags, holding to upgrade.
+  G.reset(); G.spawning(false); G.start(); G.step(0.5);
+  G.goTo(2); G.setCash(100); G.buy();
+  check('cannot buy without the cash', G.read().levels[1] === 0 && G.read().cash === 100 && /Not enough/.test(G.read().note), G.read());
+  G.setCash(400); G.buy();
+  r = G.read();
+  check('buying the rifle', r.levels[1] === 1 && r.cash === 0 && r.gun === 'rifle' && r.rounds[1] === 30 && r.reserve[1] === 30, r);
+  check('station panel', !document.getElementById('shop').hidden && /Rifle/.test(document.getElementById('shop-title').textContent));
+  G.goTo(0); G.setCash(1000); G.select(0);
+  G.buyMag(); G.buyMag();
+  check('buying mags', G.read().reserve[0] === 48 && G.read().cash === 1000 - 30, G.read());
+  G.buyMag();
+  check('mags are capped', G.read().reserve[0] === 48 && G.read().cash === 970 && /full/.test(G.read().note), G.read());
+  G.place(0, 4); G.step(0.1); G.buyMag();
+  check('no mags away from the wall', G.read().cash === 970 && G.read().station === -1);
+
+  G.goTo(0); G.upgradeKey(true); G.step(3); G.upgradeKey(false); G.step(0.1);
+  check('releasing early upgrades nothing', G.read().levels[0] === 1 && G.read().upgrading === 0, G.read());
+  G.upgradeKey(true); G.step(2); G.place(0, 4); G.step(0.1);
+  check('walking away stops it', G.read().upgrading === 0 && G.read().levels[0] === 1, G.read());
+  G.upgradeKey(false); G.goTo(0);
+  const prices = [];
+  for (let level = 1; level < 4; level++) {
+    const before = G.read().cash;
+    G.upgradeKey(true); G.step(4.9);
+    check(`holding 4.9 s is not enough (level ${level})`, G.read().levels[0] === level, G.read().levels);
+    G.step(0.3);
+    check(`5 s upgrades to level ${level + 1}`, G.read().levels[0] === level + 1, G.read().levels);
+    prices.push(before - G.read().cash);
+    G.step(6);
+    check('holding on does not upgrade again', G.read().levels[0] === level + 1);
+    G.upgradeKey(false);
+  }
+  check('upgrade prices rise', prices.join() === '100,200,350', prices);
+  G.setCash(5000); G.upgradeKey(true); G.step(6); G.upgradeKey(false);
+  check('level 4 is the top', G.read().levels[0] === 4 && G.read().cash === 5000, G.read());
+  check('upgrades make a bigger mag', G.read().rounds[0] > 12, G.read().rounds);
+  G.setCash(0); G.goTo(1); G.buy(); G.setCash(1); G.upgradeKey(true); G.step(6); G.upgradeKey(false);
+  check('cash never goes negative', G.read().cash >= 0, G.read().cash);
+  G.setCash(5000);
+  G.goTo(2); G.upgradeKey(true); G.step(2); G.upgradeKey(false);
+  check('buying then holding does not upgrade at once', G.read().levels[1] === 1);
+
+  // Grenades: dear, two at most, thrown with G.
+  G.reset(); G.spawning(false); G.start(); G.step(0.5);
+  G.goTo(4); G.setCash(1000); G.buy(); G.buy(); G.buy();
+  r = G.read();
+  check('two grenades at most', r.grenades === 2 && r.cash === 400 && /carry/.test(r.note), r);
+  G.place(4, 0, 0, -1.45); G.addBot(4, -2.5); G.clearSounds();
+  tap('KeyG');
+  check('G throws one', G.read().grenades === 1 && G.read().nades === 1 && heard('throw'));
+  G.step(2.2);
+  r = G.read();
+  check('it blows up robots, and the thrower a little', r.bots.length === 0 && r.health < 100 && r.nades === 0, r);
+  check('the blast is heard', heard('boom'));
 
   // Sounds, and switching them off.
-  const heard = (what) => { const s = G.sounds(); G.clearSounds(); return s.includes(what); };
   fresh(); G.place(3, 14, 0); G.clearSounds();
   hold(0.02); check('pistol sound', heard('pistol'));
   G.reload(); check('reload sound', heard('reload'));

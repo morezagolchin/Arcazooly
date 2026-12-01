@@ -15,6 +15,7 @@ const holdoutAudio = (() => {
   const SOUNDS = {
     pistol: (kit, t) => bang(kit, t, { crack: 3200, length: 0.16, thump: 220, level: 0.8 }),
     rifle: (kit, t) => bang(kit, t, { crack: 2400, length: 0.1, thump: 170, level: 0.6 }),
+    shotgun: (kit, t) => bang(kit, t, { crack: 1800, length: 0.28, thump: 110, level: 1 }),
     sniper: (kit, t) => {
       bang(kit, t, { crack: 4500, length: 0.45, thump: 130, level: 1 });
       kit.hiss('bandpass', 700, t + 0.12, 0.5, 0.2, { attack: 0.05 }); // Its echo.
@@ -29,6 +30,14 @@ const holdoutAudio = (() => {
       click(kit, t + 0.08, 3000, 0.5);
     },
     switch: (kit, t) => click(kit, t, 1500, 0.35),
+    buy: (kit, t) => notes(kit, t, 'square', [988, 1319], 0.07, 0.12, 0.14),
+    deny: ({ tone }, t) => tone('square', 140, t, 0.14, 0.18, { slideTo: 100 }),
+    upgrade: (kit, t) => notes(kit, t, 'triangle', [523, 659, 784, 1047], 0.09, 0.2, 0.3),
+    throw: ({ hiss }, t) => hiss('bandpass', 900, t, 0.25, 0.25, { attack: 0.06 }),
+    boom: ({ tone, hiss }, t) => {
+      hiss('lowpass', 900, t, 0.7, 0.9, { attack: 0.005 });
+      tone('triangle', 90, t, 0.6, 0.8, { slideTo: 28 });
+    },
     hit: ({ tone }, t) => tone('square', 1200, t + 0.03, 0.05, 0.12),
     kill: ({ tone, hiss }, t) => {
       tone('sawtooth', 420, t, 0.25, 0.2, { slideTo: 60 });

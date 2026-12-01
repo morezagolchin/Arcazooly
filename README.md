@@ -16,7 +16,7 @@ backroad/           Backroad: a low-poly 3D time trial, split into several scrip
   effects.js        skid marks, dust and tyre smoke
   audio.js          its sound effects, engine note and music, on engine/audio (no files)
   tracks/           one data file per track (pine-hollow.js, kestrel-pass.js)
-holdout/            Holdout: a first person shooter with a pistol, a rifle and a sniper rifle
+holdout/            Holdout: a first person shooter: cash, a gun shop on the wall, upgrades, grenades
   index.html        the page, its rules, controls and drawing
   world.js          the yard and its openings, collisions, ray hits and the robots' way round blocks
   audio.js          its sound effects, on engine/audio (no files)
