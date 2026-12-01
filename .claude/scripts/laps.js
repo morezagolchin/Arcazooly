@@ -2,10 +2,10 @@
 //   .claude/scripts/shot.py backroad/index.html <out.png> --eval .claude/scripts/laps.js
 // Exits 1 on a mismatch. Change EXPECTED only when a change is meant to alter how a track drives.
 (() => {
-  const EXPECTED = { // [Pine Hollow, Kestrel Pass] in headless Firefox
-    hatch: [110921, 160764],
-    sport: [107767, 156715],
-    jeep: [119293, 169879],
+  const EXPECTED = { // [Pine Hollow, Kestrel Pass, Quarry Run, Larch Ridge] in headless Firefox
+    hatch: [110921, 160764, 86126, 87625],
+    sport: [107767, 156715, 83829, 85284],
+    jeep: [119293, 169879, 89892, 92615],
   };
   const B = window.__backroad;
   const lines = [];
