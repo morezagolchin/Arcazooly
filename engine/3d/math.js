@@ -38,6 +38,12 @@ function viewFov(fovY, aspect) {
   return Math.max(fovY, Math.min((85 * Math.PI) / 180, 2 * Math.atan(Math.tan(fovY / 2) / aspect)));
 }
 
+// How far a view has got from `from` to the narrower aspect (width ÷ height) `full`: 0 at `from`
+// or wider, 1 at `full` or narrower. For cameras that change on tall screens.
+function tallness(aspect, from, full) {
+  return Math.max(0, Math.min(1, (from - aspect) / (from - full)));
+}
+
 function perspective(fovY, aspect, near, far) {
   const f = 1 / Math.tan(fovY / 2);
   const nf = 1 / (near - far);

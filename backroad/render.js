@@ -131,13 +131,13 @@ function chevronMesh(dir) {
 function gateMesh(halfWidth, kind) {
   const data = [];
   const span = halfWidth + 1;
-  addBox(data, -span - 0.15, 0, -0.15, -span + 0.15, 4.2, 0.15, PALETTE.post);
-  addBox(data, span - 0.15, 0, -0.15, span + 0.15, 4.2, 0.15, PALETTE.post);
+  addBox(data, -span - 0.15, 0, -0.15, -span + 0.15, 6.2, 0.15, PALETTE.post);
+  addBox(data, span - 0.15, 0, -0.15, span + 0.15, 6.2, 0.15, PALETTE.post);
   const n = Math.round(span * 2);
   for (let i = 0; i < n; i++) {
     const x0 = -span + (i * span * 2) / n, x1 = -span + ((i + 1) * span * 2) / n;
     const color = kind === 'cp' ? (i % 2 ? PALETTE.cp2 : PALETTE.cp) : i % 2 ? PALETTE.stripeDark : PALETTE.stripeLight;
-    addBox(data, x0, 3.5, -0.075, x1, 4.3, 0.075, color);
+    addBox(data, x0, 5.5, -0.075, x1, 6.3, 0.075, color); // High enough for the camera to pass under.
   }
   return data;
 }
@@ -552,6 +552,15 @@ function useTrack(track) {
 
 // ── Drawing ──
 
+// The chase camera's height above the road (m). A screen narrower than CAM_TALL_FROM (width ÷
+// height) lifts it, fully by CAM_TALL_FULL, for a slightly more top-down view with less sky.
+// At speed it comes down a little as the view widens.
+const CAM_HEIGHT = 2.4;
+const CAM_TALL_LIFT = 1.4;
+const CAM_TALL_FROM = 1;
+const CAM_TALL_FULL = 0.5;
+const CAM_SPEED_DROP = 0.3;
+
 // view: { carId, car: {x, z, heading, steer, u, v}, carY, slope, camYaw, camSlope, rollVis, pitchVis, shake, clock, braking, dark }
 // carY is the road height under the car; slope and camSlope are rise per metre ahead of the car and camera.
 function renderScene(view) {
@@ -559,23 +568,25 @@ function renderScene(view) {
   const sky = view.dark ? SKIES.dark : SKIES.light;
   const canvas = gl.canvas;
 
-  // The chase camera trails behind and above, pulling back and widening with speed.
+  // The chase camera trails behind and above; with speed it pulls back, comes down and widens.
   const c = view.car;
   const speed = Math.hypot(c.u, c.v);
   const k = Math.max(0, Math.min(1, speed / 44));
   const fx = Math.sin(view.camYaw), fz = -Math.cos(view.camYaw);
   const sh = view.shake;
   const y = view.carY;
+  const aspect = canvas.width / canvas.height;
+  const height = CAM_HEIGHT + CAM_TALL_LIFT * tallness(aspect, CAM_TALL_FROM, CAM_TALL_FULL) - CAM_SPEED_DROP * k;
   const eye = [
     c.x - fx * (6.2 + 2 * k) + sh * Math.sin(view.clock * 61),
-    y + 2.4 + 0.6 * k - (6.2 + 2 * k) * view.camSlope + sh * Math.sin(view.clock * 47 + 1),
+    y + height - (6.2 + 2 * k) * view.camSlope + sh * Math.sin(view.clock * 47 + 1),
     c.z - fz * (6.2 + 2 * k),
   ];
   const target = [c.x + fx * 6, y + 0.9 + 6 * view.camSlope, c.z + fz * 6];
-  const fovY = ((55 + 15 * k) * Math.PI) / 180;
-  const aspect = canvas.width / canvas.height;
+  // Speed widens the view after the tall-screen adjustment, so it's felt on any screen.
+  const fovY = viewFov((55 * Math.PI) / 180, aspect) + (15 * k * Math.PI) / 180;
   const camera = lookAt(eye, target);
-  const proj = perspective(viewFov(fovY, aspect), aspect, 0.5, 360);
+  const proj = perspective(fovY, aspect, 0.5, 360);
   beginFrame(sky, eye, multiply(proj, camera));
 
   const still = place(0, 0, 0);

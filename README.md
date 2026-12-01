@@ -31,7 +31,7 @@ cameras and models stay in the game's own folder.
 | `engine/core/game.css` | every game | the full-screen frame, messages, score chips, corner buttons and pause menu |
 | `engine/audio/audio.js` | games with sound | `createAudio` (unlock, mixer, effects, looping music, mute, pause), `noteHz`, `loadSoundSettings`, `saveSoundSettings` |
 | `engine/2d/canvas.js` | 2D games | `themeColors`, `fitGridCanvas`, `circle`, `roundRect` |
-| `engine/3d/math.js` | 3D games | vectors, matrices, `viewFov`, `place`, `hash` |
+| `engine/3d/math.js` | 3D games | vectors, matrices, `viewFov`, `tallness`, `place`, `hash` |
 | `engine/3d/shapes.js` | 3D games | `hex`, triangles, quads, boxes, cones, pines, rocks |
 | `engine/3d/gl.js` | 3D games | `initGL`, `upload`, `drawMesh`, `drawSeeThrough`, `beginFrame`, `fitCanvas` |
 
