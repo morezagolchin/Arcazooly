@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Screenshot an arcazooly page in headless Firefox and report its JavaScript errors.
 
-    .claude/scripts/shot.py <page> <out.png> [--dark] [--size 1100x700] [--query 't=5'] [--eval test.js]
+    .claude/scripts/shot.py <page> <out.png> [--dark] [--touch] [--size 1100x700] [--query 't=5'] [--eval test.js]
 
 <page> is relative to the repo root, e.g. index.html or glider/index.html.
 
@@ -70,6 +70,7 @@ def main():
     ap.add_argument("page")
     ap.add_argument("out")
     ap.add_argument("--dark", action="store_true", help="prefers-color-scheme: dark")
+    ap.add_argument("--touch", action="store_true", help="pointer: coarse, as on a phone")
     ap.add_argument("--size", default="1100x700", help="window size, WxH")
     ap.add_argument("--query", default="", help="query string without '?'")
     ap.add_argument("--eval", help="JavaScript file run after the page's scripts")
@@ -111,6 +112,8 @@ def main():
             prefs = ['user_pref("browser.dom.window.dump.enabled", true);']
             if args.dark:
                 prefs += ['user_pref("ui.systemUsesDarkTheme", 1);', 'user_pref("layout.css.prefers-color-scheme.content-override", 0);']
+            if args.touch:
+                prefs += ['user_pref("ui.primaryPointerCapabilities", 1);', 'user_pref("ui.allPointerCapabilities", 1);']
             (profile / "user.js").write_text("\n".join(prefs) + "\n")
 
             out = Path(args.out).resolve()

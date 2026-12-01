@@ -26,11 +26,12 @@ cameras and models stay in the game's own folder.
 | Folder | Loaded by | What it has |
 |---|---|---|
 | `engine/core/loop.js` | every game | `createLoop(tick, maxDt)`, `fixedSteps` |
-| `engine/core/page.js` | every game | the page's common elements, `showState`, `showMessage`, `showScore` |
+| `engine/core/page.js` | every game | the page's common elements, `showState`, `showMenu`, `showMessage`, `showScore` |
 | `engine/core/input.js` | every game | `bindKeys`, `bindButtons`, `bindPad`, `createHeld`, `watchAway` |
+| `engine/core/game.css` | every game | the full-screen frame, messages, score chips, corner buttons and pause menu |
 | `engine/audio/audio.js` | games with sound | `createAudio` (unlock, mixer, effects, looping music, mute, pause), `noteHz`, `loadSoundSettings`, `saveSoundSettings` |
 | `engine/2d/canvas.js` | 2D games | `themeColors`, `fitGridCanvas`, `circle`, `roundRect` |
-| `engine/3d/math.js` | 3D games | vectors, matrices, `place`, `hash` |
+| `engine/3d/math.js` | 3D games | vectors, matrices, `viewFov`, `place`, `hash` |
 | `engine/3d/shapes.js` | 3D games | `hex`, triangles, quads, boxes, cones, pines, rocks |
 | `engine/3d/gl.js` | 3D games | `initGL`, `upload`, `drawMesh`, `drawSeeThrough`, `beginFrame`, `fitCanvas` |
 
@@ -45,19 +46,26 @@ Open `index.html` in a browser, or serve the folder with any static server (for 
 1. Copy `snake/index.html` (2D) or `glider/index.html` (3D) to `<game>/index.html`. Keep its `engine/` script tags;
    from the Snake page, a 3D game swaps `engine/2d/canvas.js` for the three `engine/3d` files.
 2. Keep the two blocks marked **arcazooly shared style** and **arcazooly shared script** exactly as they are.
-   They hold the palette, top bar, boxes, buttons, background pattern and the `bestScore` helper.
-3. Replace everything after the game's own markers (such as `── Snake ──`, in the `<style>` and the `<script>`) and the page's `<main>` with the new game.
-   Keep the top bar with the `← All games` link.
-   `engine/core` expects the elements with ids `overlay`, `overlay-title`, `overlay-text`, `overlay-button`, `pause`
-   and `new-game`, plus `score`, `best` and `best-stat` if you use `showScore`, so keep those.
+   They hold the palette, background pattern and the `bestScore` helper. Keep the
+   `<link rel="stylesheet" href="../engine/core/game.css">` before the page's `<style>`.
+3. Replace the page's own styles (after markers such as `── Snake ──`, in the `<style>` and the `<script>`) and the game
+   inside `<main class="stage">`. A game page has no top bar, side panel or footer of its own: the game fills the frame.
+   - `.play` holds the view or board, the `overlay` messages and the touch buttons (`.touch-pad`).
+   - The score and best chips (`.stats-hud`) and the `pause` button (the menu button) float in the frame's corners.
+   - The pause menu (`#menu`) is a popup made of the site's `.ui-tabs` tracks (`← All games` and the title, Resume and
+     New game), then a `.menu-body` with how to play, the keys and the footer.
+     It opens whenever the game is paused; `engine/core` handles it.
+
+   `engine/core` expects the elements with ids `overlay`, `overlay-title`, `overlay-text`, `overlay-button`, `pause`,
+   `menu`, `menu-resume` and `new-game`, plus `score`, `best` and `best-stat` if you use `showScore`, so keep those.
 4. Set `const GAME = '<game>'` and save high scores with `bestScore.get(GAME)` / `bestScore.set(GAME, score)`.
    They're stored in localStorage as `arcazooly:<game>:best`.
 5. A bigger game may split into several classic `<script src>` files inside its folder (scripts, level or track data).
    No ES modules and no `fetch`, so the page still opens straight from disk. The inline script with the shared block also keeps `const GAME`.
 6. Add a card for it to the list in `index.html`, with `data-best="<game>"` so its best score shows there.
 
-Useful pieces already in the shared style: `.box` (a bordered panel), `.panel` (padding), `.label` (small uppercase heading),
-`.hint` (muted text), `button` / `button.primary`, `kbd`, and `.touch-only` / `.key-only` to show things only on touch screens
+Useful pieces already there: `.ui-box` (a bordered panel), `.ui-label` (small uppercase heading),
+`.hint` (muted text), `.ui-button` / `.ui-button.primary`, `kbd`, and `.touch-only` / `.key-only` to show things only on touch screens
 or only with a mouse and keyboard.
 
 A card whose best score is a time in milliseconds (lower is better) also gets `data-best-format="time"`, so the home page shows it as `1:42.37`.

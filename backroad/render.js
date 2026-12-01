@@ -575,7 +575,7 @@ function renderScene(view) {
   const fovY = ((55 + 15 * k) * Math.PI) / 180;
   const aspect = canvas.width / canvas.height;
   const camera = lookAt(eye, target);
-  const proj = perspective(fovY, aspect, 0.5, 360);
+  const proj = perspective(viewFov(fovY, aspect), aspect, 0.5, 360);
   beginFrame(sky, eye, multiply(proj, camera));
 
   const still = place(0, 0, 0);

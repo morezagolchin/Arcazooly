@@ -31,6 +31,13 @@ function multiply(a, b) {
   return out;
 }
 
+// The vertical field of view for a view of this shape: wider on a tall one (a phone held upright),
+// so there's still room to see to the sides.
+function viewFov(fovY, aspect) {
+  if (aspect >= 1) return fovY;
+  return Math.max(fovY, Math.min((85 * Math.PI) / 180, 2 * Math.atan(Math.tan(fovY / 2) / aspect)));
+}
+
 function perspective(fovY, aspect, near, far) {
   const f = 1 / Math.tan(fovY / 2);
   const nf = 1 / (near - far);

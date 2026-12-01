@@ -1,0 +1,345 @@
+/* arcazooly engine, core: the game page every game shares. The game fills the window inside a
+   frame, with the pause menu over it (behaviour in page.js). Link it before the page's own
+   <style>, so a page can override it. */
+
+:root {
+  --edge: 0.4rem; /* Between the window and the frame. */
+  --hud: 0.4rem; /* Between the frame and what floats inside it. */
+  --inside: calc(var(--radius) - var(--border-width)); /* Corners inside the frame. */
+}
+
+html,
+body {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+.stage {
+  position: fixed;
+  top: max(var(--edge), env(safe-area-inset-top));
+  right: max(var(--edge), env(safe-area-inset-right));
+  bottom: max(var(--edge), env(safe-area-inset-bottom));
+  left: max(var(--edge), env(safe-area-inset-left));
+  z-index: 1;
+  overflow: hidden;
+}
+
+/* Where the game is played: the view or board, its messages and touch buttons. */
+.play {
+  position: absolute;
+  inset: 0;
+  /* Fingers on the game steer instead of scrolling the page. */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* A 3D view fills the frame. */
+canvas.view {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: var(--inside);
+}
+
+/* ── Messages (start and game over) ── */
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: start center;
+  align-content: start;
+  padding: 12vh 1rem 1rem;
+  background: rgb(51 49 56 / 0.3); /* Graphite */
+  border-radius: var(--inside);
+}
+
+.overlay[hidden] {
+  display: none;
+}
+
+.overlay-box {
+  max-width: 19rem;
+  padding: var(--pad);
+  background: var(--surface);
+  border: var(--section-border);
+  border-radius: var(--radius);
+  text-align: center;
+}
+
+.overlay-title {
+  margin: 0 0 0.25rem;
+  font-size: 1.35rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.overlay-box .hint {
+  margin-bottom: 0.9rem;
+}
+
+@media (max-height: 500px) {
+  .overlay {
+    padding-top: 3.4rem;
+  }
+
+  .overlay-box {
+    padding: 0.5rem 0.8rem 0.7rem;
+  }
+
+  .overlay-box .hint {
+    margin-bottom: 0.4rem;
+  }
+}
+
+/* ── Score and best ── */
+
+.stats {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0.5rem;
+}
+
+.stat {
+  min-width: 0;
+  margin: 0;
+  padding: 0.5rem 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.stat-value {
+  display: block;
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.25;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Beating the best score. */
+.stat.is-new {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+}
+
+.stat.is-new .ui-label {
+  color: inherit;
+  opacity: 0.75;
+}
+
+/* Floating in the frame's top left corner, also above the menu. */
+.stats.stats-hud {
+  position: absolute;
+  top: var(--hud);
+  left: var(--hud);
+  z-index: 3;
+  display: flex;
+  gap: 0.35rem;
+  pointer-events: none;
+}
+
+.stats-hud .stat {
+  display: flex;
+  align-items: baseline;
+  gap: 0.45rem;
+  height: 2.5rem;
+  padding: 0.3rem 0.65rem;
+  line-height: 1.8rem;
+}
+
+.stats-hud .stat:not(.is-new) {
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+}
+
+.stats-hud .stat-value {
+  font-size: 1.15rem;
+  line-height: inherit;
+}
+
+/* ── Buttons in the frame's top right corner ── */
+
+.stage-buttons {
+  position: absolute;
+  top: var(--hud);
+  right: var(--hud);
+  z-index: 3;
+  display: flex;
+  gap: 0.35rem;
+}
+
+.stage-button {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  margin: 0;
+  padding: 0;
+  background: color-mix(in srgb, var(--surface) 82%, transparent);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.stage-button svg {
+  width: 1.1rem;
+  height: 1.1rem;
+  fill: currentColor;
+}
+
+#pause .icon-close,
+#pause[aria-expanded='true'] .icon-menu {
+  display: none;
+}
+
+#pause[aria-expanded='true'] .icon-close {
+  display: block;
+}
+
+/* ── Touch buttons ── */
+
+/* Over a 3D view they need a backing to stand out from the scene. */
+.play .touch-pad .ui-button:not(.primary) {
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
+  border: 1px solid var(--border);
+}
+
+.touch-pad button {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  padding: 0;
+}
+
+.touch-pad svg {
+  width: 1.1rem;
+  height: 1.1rem;
+  fill: currentColor;
+}
+
+body[data-state='running'] .icon-play,
+body:not([data-state='running']) .icon-pause {
+  display: none;
+}
+
+/* ── Pause menu ── */
+
+/* A popup over the dimmed game, below the score and corner buttons. It's a sibling of .play,
+   not inside it, so it can be scrolled by touch. */
+.menu {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  padding: 3.4rem 1rem;
+  background: rgb(51 49 56 / 0.45); /* Graphite */
+  border-radius: var(--inside);
+}
+
+.menu[hidden] {
+  display: none;
+}
+
+/* A box like the site's: the tab tracks stay put and the rest scrolls under them. */
+.menu-box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--inset);
+  width: min(23rem, 100%);
+  max-height: 100%;
+  margin: auto;
+  padding: var(--inset);
+  background: var(--surface);
+  border: var(--section-border);
+  border-radius: var(--radius);
+  box-shadow: 0 0.6rem 2rem rgb(0 0 0 / 0.35);
+}
+
+/* The tracks fill the popup's width, their items sharing it. */
+.menu .ui-tabs {
+  flex-shrink: 0;
+  width: auto;
+}
+
+.menu .ui-tab {
+  flex: 1 0 auto;
+  text-align: center;
+}
+
+/* Resume wears the yellow tile, as the main action. */
+.menu .ui-tabs > #menu-resume {
+  background: var(--accent);
+  color: var(--on-accent);
+  box-shadow: inset 0 0 0 2px var(--on-accent), var(--raised-shadow);
+}
+
+.menu-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.6rem;
+}
+
+.menu-body > * {
+  flex-shrink: 0;
+}
+
+.menu h2 {
+  margin-top: 0.25rem;
+}
+
+/* Short screens: the whole popup scrolls, or there'd be no room left for the text. */
+@media (max-height: 500px) {
+  .menu {
+    padding-block: 3.2rem 0.5rem;
+  }
+
+  .menu-box {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .menu-body {
+    flex-shrink: 0;
+    overflow: visible;
+  }
+}
+
+.keys {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  margin: 0;
+  padding: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+  list-style: none;
+}
+
+.keys li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 0.9rem;
+}
+
+.keys li > span {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.2rem;
+}
+
+.menu site-footer {
+  margin: 0 auto;
+  max-width: 100%;
+  background: none;
+}

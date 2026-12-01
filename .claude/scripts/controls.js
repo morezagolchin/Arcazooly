@@ -4,9 +4,9 @@
 // Exits 1 on a mismatch. Change EXPECTED only when a change is meant to alter the controls.
 (() => {
   const EXPECTED = {
-    snake: 'load:r 6,14 Start | ctrl+P:r 6,14 Start | direction:r 6,11 - | released:r 6,9 - | space:pa 6,9 Resume | held while paused:pa 6,9 Resume | P:r 6,8 - | escape:pa 6,8 Resume | enter:r 6,8 - | new game:r 6,14 Start | overlay button:r 7,14 - | pause button:pa 7,14 Resume | resume button:r 7,14 - | blur:pa 7,14 Resume | hidden:pa 7,14 Resume | space on page:r 6,14 - | space on button:r 6,14 - | mousedown on button blocked true | pad:r 6,12 - | pad primary:pa 6,12 Resume | pad primary by keyboard:r 6,12 - | swipe up:r 6,12 - | long run:o 19,14 Play again | too soon:r 6,14 - | again:r 6,14 -',
-    glider: 'load:r 0.00/0 Start | ctrl+P:r 0.00/0 Start | direction:r -6.71/9 - | released:r -7.60/13 - | space:pa -7.60/13 Resume | held while paused:pa -7.60/13 Resume | P:r -7.60/15 - | escape:pa -7.60/15 Resume | enter:r -7.60/17 - | new game:r 0.00/0 Start | overlay button:r 0.00/3 - | pause button:pa 0.00/3 Resume | resume button:r 0.00/4 - | blur:pa 0.00/4 Resume | hidden:pa 0.00/4 Resume | space on page:r 0.00/0 - | space on button:r 0.00/0 - | mousedown on button blocked true | pad held:r -7.60/13 - | pad released:r -7.60/19 - | pad primary:pa -7.60/19 Resume | pad primary by keyboard:r -7.60/20 - | view left:r -2.44/4 - | view right:r 2.83/14 - | long run:o 0.00/80 Play again | too soon:r 0.00/0 - | again:r 0.00/1 -',
-    backroad: 'load:r -3/0 Start | ctrl+P:r -3/0 Start | direction:r -3/0 - | released:r -3/0 - | space:pa -3/0 Resume | held while paused:pa -3/0 Resume | P:r -3/0 - | escape:pa -3/0 Resume | enter:r -3/0 Start | new game:r -3/0 Start | overlay button:r -3/0 - | pause button:pa -3/0 Resume | resume button:r -3/0 - | blur:pa -3/0 Resume | hidden:pa -3/0 Resume | space on page:r -3/0 - | space on button:r -3/0 - | mousedown on button blocked true | pad held:r 5/28 - | pad released:r 8/28 - | pad primary:pa 8/28 Resume | pad primary by keyboard:r 8/28 - | T kestrel-pass | C sport | M Unmute | driving:r 7/37 - | reset:r 7/5 -',
+    snake: 'load:r 6,14 Start | ctrl+P:r 6,14 Start | direction:r 6,11 - | released:r 6,9 - | space:pa 6,9 menu | held while paused:pa 6,9 menu | P:r 6,8 - | escape:pa 6,8 menu | enter:r 6,8 - | new game:r 6,14 Start | overlay button:r 7,14 - | pause button:pa 7,14 menu | resume button:r 7,14 - | blur:pa 7,14 menu | hidden:pa 7,14 menu | space on page:r 6,14 - | space on button:r 6,14 - | mousedown on button blocked true | pad:r 6,12 - | pad primary:pa 6,12 menu | pad primary by keyboard:r 6,12 - | swipe up:r 6,12 - | menu in ready ready Back | escape closes ready | back closes ready | steer under menu running | escape pauses paused Resume | escape resumes running | menu resume running | long run:o 19,14 Play again | too soon:r 6,14 - | again:r 6,14 -',
+    glider: 'load:r 0.00/0 Start | ctrl+P:r 0.00/0 Start | direction:r -6.71/9 - | released:r -7.60/13 - | space:pa -7.60/13 menu | held while paused:pa -7.60/13 menu | P:r -7.60/15 - | escape:pa -7.60/15 menu | enter:r -7.60/17 - | new game:r 0.00/0 Start | overlay button:r 0.00/3 - | pause button:pa 0.00/3 menu | resume button:r 0.00/4 - | blur:pa 0.00/4 menu | hidden:pa 0.00/4 menu | space on page:r 0.00/0 - | space on button:r 0.00/0 - | mousedown on button blocked true | pad held:r -7.60/13 - | pad released:r -7.60/19 - | pad primary:pa -7.60/19 menu | pad primary by keyboard:r -7.60/20 - | view left:r -2.44/4 - | view right:r 2.83/14 - | menu in ready ready Back | escape closes ready | back closes ready | steer under menu running | escape pauses paused Resume | escape resumes running | menu resume running | long run:o 0.00/142 Play again | too soon:r 0.00/0 - | again:r 0.00/1 -',
+    backroad: 'load:r -3/0 Start | ctrl+P:r -3/0 Start | direction:r -3/0 - | released:r -3/0 - | space:pa -3/0 menu | held while paused:pa -3/0 menu | P:r -3/0 - | escape:pa -3/0 menu | enter:r -3/0 Start | new game:r -3/0 Start | overlay button:r -3/0 - | pause button:pa -3/0 menu | resume button:r -3/0 - | blur:pa -3/0 menu | hidden:pa -3/0 menu | space on page:r -3/0 - | space on button:r -3/0 - | mousedown on button blocked true | pad held:r 5/28 - | pad released:r 8/28 - | pad primary:pa 8/28 menu | pad primary by keyboard:r 8/28 - | T kestrel-pass | C sport | M Unmute | driving:r 7/37 - | reset:r 7/5 - | menu in ready ready Back | escape closes ready | back closes ready | steer under menu running | escape pauses paused Resume | escape resumes running | menu resume running',
   };
   let now = 1000;
   let queue = [];
@@ -40,7 +40,7 @@
     : game === 'glider' ? () => `${window.__glider.read().x.toFixed(2)}/${Math.round(window.__glider.read().distance)}`
       : () => `${snake[0].x},${snake[0].y}`;
   const trace = [];
-  const note = (label) => trace.push(`${label}:${state[0]}${state === 'paused' ? 'a' : ''} ${view()} ${$('#overlay').hidden ? '-' : $('#overlay-button').textContent}`);
+  const note = (label) => trace.push(`${label}:${state[0]}${state === 'paused' ? 'a' : ''} ${view()} ${!$('#menu').hidden ? 'menu' : $('#overlay').hidden ? '-' : $('#overlay-button').textContent}`);
   const gas = game === 'snake' ? 'ArrowUp' : game === 'glider' ? 'ArrowLeft' : 'ArrowUp';
   const fresh = () => { $('#new-game').click(); };
 
@@ -96,6 +96,18 @@
     tap('KeyR'); frames(40); note('reset');
     key('ArrowUp', {}, 'keyup');
   }
+  // The pause menu: it opens before a run too, Escape and its button close it, and steering
+  // from under it starts the game and closes it.
+  const menuIs = (label) => trace.push(`${label} ${state}${$('#menu').hidden ? '' : ` ${$('#menu-resume').textContent}`}`);
+  fresh();
+  $('#pause').click(); menuIs('menu in ready');
+  tap('Escape'); menuIs('escape closes');
+  $('#pause').click(); $('#menu-resume').click(); menuIs('back closes');
+  $('#pause').click(); key(gas); menuIs('steer under menu'); key(gas, {}, 'keyup');
+  tap('Escape'); menuIs('escape pauses');
+  tap('Escape'); menuIs('escape resumes');
+  $('#pause').click(); $('#menu-resume').click(); menuIs('menu resume');
+
   // Run to the end (or a long way), then the finish screen's delay before playing again.
   if (game !== 'backroad') {
     fresh(); tap('Space'); frames(900); note('long run');

@@ -29,7 +29,7 @@ Math.random = () => (n = (n * 16807) % 2147483647) / 2147483647;
 localStorage.clear();
 document.querySelector('.pattern-bg').style.visibility = 'hidden';
 """
-HIDE_OVERLAY = "document.getElementById('overlay').hidden = true;"
+HIDE_OVERLAY = "document.getElementById('overlay').hidden = true; document.getElementById('menu').hidden = true;"
 
 # Backroad: a car, then a track, then whatever the scene does.
 BACKROAD = "const B = window.__backroad; localStorage.clear(); B.selectCar({car}); B.selectTrack({track});"

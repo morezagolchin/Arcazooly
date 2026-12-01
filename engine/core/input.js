@@ -1,7 +1,7 @@
 // arcazooly engine, core: keys, buttons, touch pads and looking away. Needs page.js.
 
 // The keys every game shares. Space and P: primary(). Enter: enter(), except while running().
-// Escape: pause(). direction(e) gets each key first and returns true if it was a steering key.
+// Escape: closes the pause menu, else pause(). direction(e) gets each key first and returns true if it was a steering key.
 // `other` maps further key codes to what they do.
 function bindKeys({ direction, primary, enter = primary, running, pause, other = {} }) {
   addEventListener('keydown', (e) => {
@@ -22,21 +22,38 @@ function bindKeys({ direction, primary, enter = primary, running, pause, other =
       e.preventDefault();
       enter();
     } else if (e.code === 'Escape') {
-      pause();
+      if (!closeMenu()) pause();
     } else if (Object.prototype.hasOwnProperty.call(other, e.code)) {
       other[e.code]();
     }
   });
 }
 
-// The overlay, Pause and New game buttons.
+// Carries on from the pause menu; set by bindButtons.
+let resumeGame = () => {};
+
+// Closes the pause menu, resuming a paused game. Returns false when it wasn't open.
+function closeMenu() {
+  if (menu.hidden) return false;
+  if (document.body.dataset.state === 'paused') resumeGame();
+  else showMenu(false);
+  return true;
+}
+
+// The overlay, menu and New game buttons.
 function bindButtons({ primary, running, pause, resume, newGame }) {
+  resumeGame = resume;
   // Clicking a button doesn't focus it, so Space keeps controlling the game afterwards.
   document.addEventListener('mousedown', (e) => {
     if (e.target instanceof Element && e.target.closest('button')) e.preventDefault();
   });
   overlayButton.addEventListener('click', primary);
-  pauseButton.addEventListener('click', () => (running() ? pause() : resume()));
+  // The corner button: pauses a running game, else opens or closes the menu.
+  pauseButton.addEventListener('click', () => {
+    if (running()) pause();
+    else if (!closeMenu()) showMenu(true);
+  });
+  menuResumeButton.addEventListener('click', closeMenu);
   newGameButton.addEventListener('click', newGame);
 }
 
