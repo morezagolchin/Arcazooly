@@ -13,6 +13,7 @@ backroad/           Backroad: a low-poly 3D time trial, split into several scrip
   track.js          builds the road, scenery and ground from a track file
   car.js            the cars, their physics and collisions
   render.js         the WebGL drawing
+  effects.js        skid marks, dust and tyre smoke
   audio.js          its sound effects, engine note and music, on engine/audio (no files)
   tracks/           one data file per track (pine-hollow.js, kestrel-pass.js)
 ```
@@ -33,7 +34,7 @@ cameras and models stay in the game's own folder.
 | `engine/2d/canvas.js` | 2D games | `themeColors`, `fitGridCanvas`, `circle`, `roundRect` |
 | `engine/3d/math.js` | 3D games | vectors, matrices, `viewFov`, `tallness`, `place`, `hash` |
 | `engine/3d/shapes.js` | 3D games | `hex`, triangles, quads, boxes, cones, pines, rocks |
-| `engine/3d/gl.js` | 3D games | `initGL`, `upload`, `drawMesh`, `drawSeeThrough`, `beginFrame`, `fitCanvas` |
+| `engine/3d/gl.js` | 3D games | `initGL`, `upload`, `createStream`, `writeStream`, `drawMesh`, `drawSeeThrough`, `beginFrame`, `fitCanvas` |
 
 Load them with `<script src="../engine/…">` before the game's scripts: `core` first, then `2d` or `3d` in the order above. A game with sound also loads
 `audio`, which depends on neither. Don't reuse an engine function's name in a game: scripts share one global scope. A change to the engine

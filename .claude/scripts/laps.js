@@ -3,9 +3,9 @@
 // Exits 1 on a mismatch. Change EXPECTED only when a change is meant to alter how a track drives.
 (() => {
   const EXPECTED = { // [Pine Hollow, Kestrel Pass] in headless Firefox
-    hatch: [113853, 164876],
-    sport: [110321, 160347],
-    jeep: [119609, 170314],
+    hatch: [110921, 160764],
+    sport: [107767, 156715],
+    jeep: [119293, 169879],
   };
   const B = window.__backroad;
   const lines = [];

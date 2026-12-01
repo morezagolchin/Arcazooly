@@ -92,6 +92,20 @@ function upload(data) {
   return { buffer, count: data.length / 9 };
 }
 
+// A mesh whose triangles are rewritten as the game runs: `count` corners, all empty at first.
+function createStream(count) {
+  const buffer = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+  gl.bufferData(gl.ARRAY_BUFFER, count * 36, gl.DYNAMIC_DRAW);
+  return { buffer, count };
+}
+
+// Overwrites a stream's corners from corner `first` on, with a Float32Array like upload() takes.
+function writeStream(mesh, first, data) {
+  gl.bindBuffer(gl.ARRAY_BUFFER, mesh.buffer);
+  gl.bufferSubData(gl.ARRAY_BUFFER, first * 36, data);
+}
+
 function drawMesh(mesh, model, { glow = 0, alpha = 1 } = {}) {
   gl.bindBuffer(gl.ARRAY_BUFFER, mesh.buffer);
   gl.vertexAttribPointer(attribs.aPos, 3, gl.FLOAT, false, 36, 0);

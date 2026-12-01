@@ -178,7 +178,7 @@
 
     /* The speed sits above the touch buttons. */
     @media (pointer: coarse) {
-      #hud-speed { bottom: 5rem; }
+      #hud-speed { bottom: 8.4rem; }
     }
 
     .delta.ahead { color: #2f8a46; }
@@ -309,13 +309,24 @@
       left: var(--hud);
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 5.5rem)) minmax(3rem, 1fr) repeat(2, minmax(0, 5.5rem));
-      grid-auto-rows: 4rem;
+      grid-template-rows: 3rem 4rem;
       gap: 0.35rem;
       pointer-events: none;
     }
 
     .drive-pad button {
       pointer-events: auto;
+    }
+
+    /* A second row, above Brake and Gas. */
+    .drive-pad > :not(.handbrake) {
+      grid-row: 2;
+    }
+
+    .drive-pad .handbrake {
+      grid-area: 1 / 4 / 2 / 6;
+      height: 3rem;
+      align-self: end;
     }
 
     .drive-mid {
@@ -379,6 +390,7 @@
         </div>
         <button type="button" class="ui-button" data-hold="brake">Brake</button>
         <button type="button" class="ui-button primary" data-hold="gas">Gas</button>
+        <button type="button" class="ui-button handbrake" data-hold="hand">Handbrake</button>
       </div>
     </div>
 
@@ -425,7 +437,8 @@
             <li>Brake / reverse <span><kbd>↓</kbd> or <kbd>S</kbd></span></li>
             <li>Steer <span><kbd>←</kbd><kbd>→</kbd> or <kbd>A</kbd><kbd>D</kbd></span></li>
             <li>Back to the road <span><kbd>R</kbd></span></li>
-            <li>Pause / resume <span><kbd>Space</kbd>, <kbd>P</kbd> or <kbd>Esc</kbd></span></li>
+            <li>Handbrake <span><kbd>Space</kbd></span></li>
+            <li>Pause / resume <span><kbd>P</kbd> or <kbd>Esc</kbd></span></li>
             <li>Start / drive again <span><kbd>Enter</kbd></span></li>
             <li>Restart while paused <span><kbd>Enter</kbd></span></li>
             <li>Change track <span><kbd>T</kbd></span></li>
@@ -433,7 +446,7 @@
             <li>Sound on/off <span><kbd>M</kbd></span></li>
           </ul>
 
-          <p class="hint touch-only">Hold ◀ ▶ with your left thumb and Gas or Brake with your right.</p>
+          <p class="hint touch-only">Hold ◀ ▶ with your left thumb and Gas or Brake with your right. Handbrake, above them, swings the tail out.</p>
 
           <site-footer source="https://github.com/morezagolchin/Arcazooly" ai></site-footer>
         </div>
@@ -455,6 +468,7 @@
   <script src="track.js"></script>
   <script src="car.js"></script>
   <script src="render.js"></script>
+  <script src="effects.js"></script>
   <script src="audio.js"></script>
 
   <script>
@@ -602,6 +616,7 @@
     let lastRustle = -9;
     let shake = 0;
     let rollVis = 0;
+    let rumble = 0; // -1 to 1: the right or left side alone is on the grass.
     let pitchVis = 0;
     let popup = null; // { text, delta, ahead }
     let popupUntil = 0;
@@ -609,7 +624,7 @@
     let endedAt = 0;
     let shownHud = {}; // What the HUD last wrote, so it only touches the page when something changes.
 
-    const held = createHeld(['left', 'right', 'gas', 'brake']);
+    const held = createHeld(['left', 'right', 'gas', 'brake', 'hand']);
 
     // 1:42.37 from milliseconds.
     function formatTime(ms) {
@@ -641,9 +656,9 @@
       return track.hilly ? track.gs[near.i] * Math.cos(heading - near.h) : 0;
     }
 
-    // 0 on the asphalt, 1 on the grass, blending over the first metre past the edge.
-    function grassAmount() {
-      return clamp(Math.abs(near.d) - track.halfWidth + 0.5, 0, 1);
+    // What the four wheels are on (see wheelSurfaces).
+    function surfaces() {
+      return wheelSurfaces(car, track, near);
     }
 
     // ── Game rules ──
@@ -667,7 +682,8 @@
       raceClock = -COUNTDOWN;
       camYaw = car.heading;
       camSlope = slopeAlong(camYaw);
-      shake = rollVis = pitchVis = 0;
+      shake = rumble = rollVis = pitchVis = 0;
+      resetEffects();
       lastThud = lastRustle = -9;
       shownHud = {};
       backroadAudio.engineOff();
@@ -697,6 +713,7 @@
         gas: held.gas.size ? 1 : 0,
         brake: held.brake.size ? 1 : 0,
         steer: (held.right.size ? 1 : 0) - (held.left.size ? 1 : 0),
+        handbrake: held.hand.size ? 1 : 0,
       };
     }
 
@@ -707,14 +724,14 @@
         backroadAudio.play(Math.ceil(-raceClock) > 0 ? 'beep' : 'go');
       }
       if (raceClock < 0) { // Countdown: the car waits, the camera settles.
-        updateVisuals(dt, 0);
+        updateVisuals(dt, 0, 0);
         return;
       }
 
       const input = currentInput();
       lastInput = input;
-      const grass = grassAmount();
-      stepCar(car, input, grass, dt, slopeAlong(car.heading));
+      const ground = surfaces(); // Each wheel counts, so grip goes gradually at the edge.
+      stepCar(car, input, ground.mean, dt, slopeAlong(car.heading), ground.side);
       const impact = collideCar(car, track, dt);
       shake = Math.max(shake, Math.min(0.4, impact / 30));
       near = trackNearest(track, car.x, car.z, near.i);
@@ -770,18 +787,24 @@
           stuckTime = wrongTime = 0;
           progressMark = progress;
           rollVis = pitchVis = 0;
+          breakMarks();
           resets++;
         }
         if (resetT >= RESET_TIME) resetT = -1;
       }
 
       const speed = Math.hypot(car.u, car.v);
-      const grassShake = grass > 0.5 && speed > 2 ? 0.03 + 0.06 * Math.min(1, speed / 18) : 0;
-      updateVisuals(dt, grassShake);
+      const wheels = surfaces();
+      updateEffects(dt, car, track, near, wheels);
+      // The camera shakes with grass under the car, and as much with one side alone on it.
+      const rough = Math.max(wheels.mean, Math.abs(wheels.side));
+      const grassShake = speed > 2 ? (0.03 + 0.06 * Math.min(1, speed / 18)) * rough : 0;
+      updateVisuals(dt, grassShake, wheels.side * Math.min(1, speed / 18));
     }
 
-    // Camera yaw, body roll and pitch, and shake settle towards where the car is.
-    function updateVisuals(dt, grassShake) {
+    // Camera yaw, body roll and pitch, rumble and shake settle towards where the car is.
+    function updateVisuals(dt, grassShake, side) {
+      rumble += (side - rumble) * (1 - Math.exp(-10 * dt));
       camYaw += wrap(car.heading - camYaw) * (1 - Math.exp(-5 * dt));
       rollVis += (clamp(0.008 * car.ay, -0.08, 0.08) - rollVis) * (1 - Math.exp(-8 * dt));
       pitchVis += (clamp(0.006 * car.ax, -0.06, 0.06) - pitchVis) * (1 - Math.exp(-8 * dt));
@@ -955,8 +978,9 @@
         kmh: Math.hypot(car.u, car.v) * 3.6,
         gas: lastInput.gas > 0,
         brake: lastInput.brake > 0 && car.u > 0,
-        slip: Math.atan2(car.v, Math.abs(car.u)),
-        grass: grassAmount(),
+        // Tyres leaving marks squeal, even with little sideways slide.
+        slip: Math.max(Math.abs(Math.atan2(car.v, Math.abs(car.u))), 0.1 + 0.12 * Math.max(...car.skid)),
+        grass: surfaces().mean > 0.45 ? 1 : 0, // One side on the grass is enough to rumble.
         running: true,
         countdown: raceClock < 0,
       });
@@ -1068,7 +1092,9 @@
     function render() {
       if (!hasGL || !car) return;
       renderScene({
-        carId: CARS[carNo].id, car, camYaw, rollVis, pitchVis, shake, clock: raceClock,
+        carId: CARS[carNo].id, car, camYaw, pitchVis, shake, clock: raceClock,
+        // With one side on the grass the body leans that way and jolts.
+        rollVis: rollVis - rumble * (0.025 + 0.015 * Math.sin(raceClock * 38)),
         braking: lastInput.brake > 0 && car.u > 0.5,
         carY: carHeight(track, near, car.x, car.z),
         slope: slopeAlong(car.heading),
@@ -1084,6 +1110,12 @@
 
     bindKeys({
       direction(e) {
+        // While driving Space is the handbrake; otherwise it starts or resumes, like Enter.
+        const onControl = e.target instanceof Element && e.target.closest('button, a');
+        if (e.code === 'Space' && state === 'running' && !onControl) {
+          if (!e.repeat) hold('hand', `key:${e.code}`);
+          return true;
+        }
         const kind = KEY_HOLDS[e.code];
         if (kind && !e.repeat) hold(kind, `key:${e.code}`);
         return !!kind;
@@ -1176,7 +1208,7 @@
         render();
         return fn(this.read());
       },
-      setInput(input) { driver = { gas: input.gas || 0, brake: input.brake || 0, steer: input.steer || 0 }; },
+      setInput(input) { driver = { gas: input.gas || 0, brake: input.brake || 0, steer: input.steer || 0, handbrake: input.handbrake || 0 }; },
       autopilot(on = true, opts) { driver = on ? 'auto' : null; driverOpts = opts; },
       clearInput() { driver = null; },
       // Moves the car; progress stays where it was unless `moveProgress` is true (grass and speed tests need that).
@@ -1194,13 +1226,14 @@
       },
       reset: beginReset,
       read() {
-        const grass = grassAmount();
+        const wheels = surfaces();
         return {
           state, clock: raceClock, timeText: formatTime(state === 'over' ? finishMs : Math.max(0, raceClock) * 1000),
           kmh: Math.hypot(car.u, car.v) * 3.6, s: near.s, d: near.d, offEdge: near.offEdge, progress, nextCp,
           splits: splits.slice(), resets, wrongWay: wrongTime > WRONG_TIME,
           popupText: popup && raceClock < popupUntil ? popup.text : '', finishMs, best,
-          heading: car.heading, roadHeading: near.h, grass,
+          heading: car.heading, roadHeading: near.h, grass: wheels.mean, wheelGrass: wheels.grass, skid: car.skid.slice(),
+          marks: marks.next, puffs: puffs.length,
           y: carHeight(track, near, car.x, car.z), slope: slopeAlong(car.heading),
           trackId: track.def.id, carId: CARS[carNo].id, bestId: bestId(trackNo),
         };

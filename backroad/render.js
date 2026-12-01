@@ -1,5 +1,6 @@
 // Backroad renderer: what Backroad draws, on the shared low-poly engine in ../engine/3d.
-// Needs engine/3d, track.js (seededRandom, groundY, trackIndex, DECK_HALF…) and car.js (steerLimit) loaded first.
+// Needs engine/3d, track.js (seededRandom, groundY, trackIndex, DECK_HALF…) and car.js (steerLimit) loaded first,
+// and effects.js (drawEffects) after it.
 // initRenderer(canvas) sets up WebGL, useTrack(track) builds (or reuses) a track's world,
 // and renderScene(view) draws one frame.
 
@@ -618,10 +619,11 @@ function renderScene(view) {
   drawMesh(parts.head, body, { glow: view.dark ? 1 : 0.3 });
   if (view.braking) drawMesh(parts.tailOn, body, { glow: 1 });
   else drawMesh(parts.tailOff, body, { glow: view.dark ? 1 : 0.3 });
-  const front = -c.steer * steerLimit(Math.abs(c.u));
+  const front = -c.steer * steerLimit(Math.abs(c.u), c.spec);
   const chassis = place(c.x, y, c.z, yaw, roadPitch);
   for (const [sx, lz] of [[-1, -1.2], [1, -1.2], [-1, 1.2], [1, 1.2]]) {
     drawMesh(parts.wheel, multiply(chassis, place(sx * halfTrack, radius, lz, lz < 0 ? front : 0)));
   }
   drawSeeThrough(parts.shadow, place(c.x, y + 0.09, c.z, yaw, roadPitch), 0.22);
+  drawEffects();
 }
