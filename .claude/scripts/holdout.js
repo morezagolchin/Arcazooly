@@ -180,6 +180,113 @@
   finger(document.querySelectorAll('.slot')[1], 'pointerdown', 5, 0, 0);
   check('gun slot', G.read().gun === 'rifle', G.read().gun);
 
+  // Openings: the player can't leave, shots pass, the walls beside them still stop shots.
+  fresh();
+  G.place(0, -15, 0); key('KeyW'); G.step(2); key('KeyW', 'keyup');
+  check('the opening stops the player', Math.abs(G.read().z + 17.6) < 0.01, G.read().z);
+  for (const [x, z] of [[17, 0], [-17, 0]]) {
+    G.place(x * 0.9, z, Math.atan2(-x, 0)); key('KeyW'); G.step(2); key('KeyW', 'keyup');
+    check(`and the one at ${x}`, Math.abs(Math.abs(G.read().x) - 17.6) < 0.01, G.read().x);
+  }
+  const wallAt = (from, dir) => rayWorld(from, dir);
+  check('shots pass the openings', wallAt([0, 2.7, 0], [0, 0, -1]) > 100 && wallAt([0, 2.7, 0], [1, 0, 0]) > 100 && wallAt([0, 2.7, 0], [-1, 0, 0]) > 100);
+  check('the south wall is whole', wallAt([0, 2.7, 0], [0, 0, 1]) === 18);
+  check('walls beside an opening stop shots', wallAt([3, 2.7, 0], [0, 0, -1]) === 18);
+
+  // Waves come in through the openings, growing in number and health.
+  const outside = (b) => Math.max(-b.z, b.x, -b.x) > 18 && Math.min(Math.abs(b.x), Math.abs(b.z)) < 1.7;
+  // Plays a wave out, taking robots away as they appear. Says how many came and their health.
+  const runWave = (n) => {
+    G.reset(); G.spawning(true); G.start(); G.wave(n);
+    let came = 0, health = 0, fromOutside = true;
+    for (let i = 0; i < 400 && G.read().nextWaveIn === 0; i++) {
+      G.step(0.1);
+      for (const b of G.read().bots) {
+        came++;
+        health = b.health;
+        fromOutside = fromOutside && b.entering && outside(b);
+      }
+      G.clearRobots(); G.heal();
+    }
+    return { came, health, fromOutside, cleared: G.read().nextWaveIn > 0 };
+  };
+  const waves = [1, 2, 3, 4].map(runWave);
+  check('more robots each wave', waves.map((w) => w.came).join() === '4,6,8,10', waves);
+  check('tougher each wave', waves.map((w) => w.health).join() === '100,108,116,124', waves);
+  check('all come from outside the openings', waves.every((w) => w.fromOutside), waves);
+  check('waves end when cleared', waves.every((w) => w.cleared), waves);
+  G.step(4.1);
+  check('the next wave follows', G.read().wave === 5 && G.read().nextWaveIn === 0, G.read().wave);
+
+  // Robots walk in from outside and reach the player.
+  G.reset(); G.spawning(true); G.place(0, 4); G.start(); G.step(30);
+  check('they walk in and attack', G.read().health < 100 || G.read().state === 'over', G.read().health);
+
+  // The boss wave.
+  const boss = () => G.read().bots.find((b) => b.boss);
+  const bar = document.getElementById('boss');
+  G.reset(); G.spawning(true); G.start();
+  check('no boss bar yet', bar.hidden);
+  G.clearSounds(); G.wave(5);
+  check('wave 5 brings the boss', !!boss() && boss().health === 1500, G.read().bots);
+  check('boss bar shows', !bar.hidden);
+  check('boss sound', G.sounds().includes('boss'), G.sounds());
+  let came = 0;
+  for (let i = 0; i < 600; i++) { G.step(0.1); came += G.read().bots.filter((b) => !b.boss).length; G.clearRobots(); G.heal(); }
+  check('robots keep coming while it stands', came > 30 && G.read().wave === 5 && G.read().nextWaveIn === 0, came);
+  G.hurtBoss(750);
+  check('bar follows its health', document.querySelector('#boss-bar > i').style.width === '50%');
+  G.clearRobots(); G.clearSounds(); G.hurtBoss(750);
+  check('boss dies', !boss() && G.read().score === 100 && G.sounds().includes('bossDown'), G.read());
+  check('boss bar goes', bar.hidden);
+  G.step(3);
+  check('and no more come', G.read().bots.length === 0 && G.read().nextWaveIn > 0, G.read());
+  G.step(2);
+  check('wave 6 follows without a boss', G.read().wave === 6 && !boss(), G.read().wave);
+  G.reset(); G.spawning(true); G.start(); G.wave(10);
+  check('the second boss is tougher', boss().health === 2400, boss());
+
+  // The boss walks in and gets round the blocks to the player.
+  const lost = [];
+  for (const [px, pz] of [...spots, [7.52, 4.48], [-1.28, -4.78], [5.42, 11.08]]) {
+    for (const [x, z] of [[0, -16], [16, 0], [-16, 0], [-12, 12], [12, -12]]) {
+      if (Math.hypot(px - x, pz - z) < 3) continue;
+      G.reset(); G.spawning(false); G.place(px, pz); G.start(); G.addBot(x, z, true); G.step(45);
+      if (G.read().health === 100) lost.push(`${x},${z}>${px},${pz}`);
+    }
+  }
+  check('the boss reaches the player', !lost.length, lost);
+
+  // Pressed to the wall beside an opening, with a robot just outside it.
+  check('no line through the wall', !throughGate({ x: -2.3, z: -17.6 }, { x: -1.25, z: -18.5 }, GATES[0]));
+  check('a line through the opening', throughGate({ x: 0, z: -17.6 }, { x: 0.5, z: -18.5 }, GATES[0]));
+
+  // The boss as the last one standing: one piece of news, one fanfare.
+  G.reset(); G.spawning(true); G.start(); G.wave(5); G.clearRobots(); G.clearSounds(); G.hurtBoss(1500); G.step(0.1);
+  check('one fanfare for the last boss', G.sounds().includes('bossDown') && !G.sounds().includes('cleared'), G.sounds());
+  check('one banner', document.getElementById('banner').textContent === 'Boss down! Wave 5 cleared', document.getElementById('banner').textContent);
+
+  // Sounds, and switching them off.
+  const heard = (what) => { const s = G.sounds(); G.clearSounds(); return s.includes(what); };
+  fresh(); G.place(3, 14, 0); G.clearSounds();
+  hold(0.02); check('pistol sound', heard('pistol'));
+  G.reload(); check('reload sound', heard('reload'));
+  G.step(1.2); check('reloaded sound', heard('reloaded'));
+  G.select(1); check('switch sound', heard('switch'));
+  G.step(0.5); hold(0.02); check('rifle sound', heard('rifle'));
+  G.select(2); G.step(0.5); hold(0.02); check('sniper sound', heard('sniper'));
+  for (let n = 0; n < 4; n++) { G.step(1.3); hold(0.02); }
+  G.step(1.3); G.clearSounds(); hold(0.02); check('empty click', heard('empty'));
+  G.place(0, 4); G.addBot(0, 6); G.step(2); check('hurt sound', heard('hurt'));
+  const speaker = document.getElementById('sound-toggle');
+  tap('KeyM');
+  check('M mutes', !G.audio().sounds && speaker.getAttribute('aria-label') === 'Unmute', G.audio().sounds);
+  check('mute is saved', JSON.parse(localStorage.getItem('arcazooly:holdout:audio')).sounds === false);
+  document.getElementById('sfx-toggle').click();
+  check('menu switch unmutes', G.audio().sounds && speaker.getAttribute('aria-label') === 'Mute');
+  G.pause();
+  check('silent while paused', G.audio().wanted !== 'running', G.audio().wanted);
+
   window.__report = failed.length ? `FAIL ${failed.length}/${count}: ${failed.join('; ')}` : `PASS ${count} checks`;
   if (failed.length) throw new Error('holdout failed');
 })();

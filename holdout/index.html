@@ -301,6 +301,112 @@
       visibility: hidden;
     }
 
+    /* The wave's news, below the crosshair. */
+    .banner {
+      position: absolute;
+      top: 60%;
+      right: 0;
+      left: 0;
+      margin: 0;
+      color: #fff;
+      font-size: 1.6rem;
+      font-weight: 700;
+      text-align: center;
+      text-shadow: 0 0 3px #000, 0 0 8px #000;
+      pointer-events: none;
+    }
+
+    /* On short screens the readout is down there, so the news goes above. */
+    @media (max-height: 500px) {
+      .banner {
+        top: 30%;
+        font-size: 1.3rem;
+      }
+    }
+
+    body:not([data-state='running']) .banner {
+      display: none;
+    }
+
+    /* The big robot's health, along the top between the score and the corner buttons. */
+    .boss {
+      position: absolute;
+      top: var(--hud);
+      left: 50%;
+      translate: -50% 0;
+      width: min(18rem, 100% - 2 * var(--hud));
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      height: 2.5rem;
+      padding: 0 0.7rem;
+      background: color-mix(in srgb, var(--surface) 82%, transparent);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-weight: 700;
+      pointer-events: none;
+    }
+
+    .boss[hidden] {
+      display: none;
+    }
+
+    .boss-bar {
+      flex: 1;
+      height: 0.8rem;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      border-radius: 3px;
+    }
+
+    .boss-bar > i {
+      display: block;
+      width: 100%;
+      height: 100%;
+      background: #d2492a;
+    }
+
+    /* Very narrow screens: smaller score boxes, so they stop short of the buttons. */
+    @media (max-width: 380px) {
+      .stats-hud .stat {
+        gap: 0.25rem;
+        padding-inline: 0.35rem;
+      }
+
+      .stats-hud .stat-value {
+        font-size: 0.95rem;
+      }
+
+      .stats-hud .ui-label {
+        font-size: 0.6rem;
+        letter-spacing: 0;
+      }
+    }
+
+    /* No room beside the score on narrow screens: it goes underneath, and the touch readout lower. */
+    @media (max-width: 940px) {
+      .boss {
+        top: 3.2rem;
+      }
+    }
+
+    @media (pointer: coarse) and (max-width: 940px) and (min-height: 501px) {
+      body.has-boss .hud {
+        top: 6.2rem;
+      }
+    }
+
+    /* The speaker button, beside the menu button. */
+    .sound-toggle .icon-muted,
+    .sound-toggle[data-muted] .icon-sound {
+      display: none;
+    }
+
+    .sound-toggle[data-muted] .icon-muted {
+      display: block;
+    }
+
     .pad {
       position: absolute;
       right: var(--hud);
@@ -337,8 +443,15 @@
         <svg id="hitmark" class="hitmark" viewBox="0 0 30 30"><path d="m5 5 6 6m8 8 6 6M25 5l-6 6m-8 8-6 6" /></svg>
       </div>
 
+      <p id="banner" class="banner" aria-live="polite"></p>
+      <div id="boss" class="boss" hidden>
+        <span>Boss</span>
+        <span id="boss-bar" class="boss-bar" role="meter" aria-label="Boss health" aria-valuemin="0" aria-valuemax="100"><i></i></span>
+      </div>
+
       <div class="hud">
         <div class="readout">
+          <span id="wave">Wave 1</span>
           <span>Health <span id="health">100</span></span>
           <span id="health-bar" class="health-bar" aria-hidden="true"><i></i></span>
           <span id="ammo" class="ammo" aria-label="Rounds in the magazine">12 / 12</span>
@@ -368,6 +481,10 @@
     </div>
 
     <div class="stage-buttons">
+      <button type="button" id="sound-toggle" class="stage-button sound-toggle" aria-label="Mute">
+        <svg class="icon-sound" viewBox="0 0 10 10" aria-hidden="true"><path d="M.5 3.5h2L5 1.3v7.4L2.5 6.5h-2z" /><path fill="none" stroke="currentColor" stroke-width=".9" stroke-linecap="round" d="M6.4 3.4a2.2 2.2 0 0 1 0 3.2M7.8 2a4.2 4.2 0 0 1 0 6" /></svg>
+        <svg class="icon-muted" viewBox="0 0 10 10" aria-hidden="true"><path d="M.5 3.5h2L5 1.3v7.4L2.5 6.5h-2z" /><path fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" d="m6.4 3.6 2.8 2.8m0-2.8L6.4 6.4" /></svg>
+      </button>
       <button type="button" id="pause" class="stage-button" aria-label="Menu" aria-controls="menu" aria-expanded="false">
         <svg class="icon-menu" viewBox="0 0 10 10" aria-hidden="true"><path d="M1 1.8h8v1.4H1zm0 2.5h8v1.4H1zm0 2.5h8v1.4H1z" /></svg>
         <svg class="icon-close" viewBox="0 0 10 10" aria-hidden="true"><path d="m2.4 1.4 2.6 2.6 2.6-2.6 1 1L6 5l2.6 2.6-1 1L5 6 2.4 8.6l-1-1L4 5 1.4 2.4z" /></svg>
@@ -384,12 +501,16 @@
           <button type="button" class="ui-tab" id="menu-resume">Resume</button>
           <button type="button" class="ui-tab" id="new-game">New game</button>
         </div>
+        <div class="ui-tabs" role="group" aria-label="Sound">
+          <button type="button" class="ui-tab" id="sfx-toggle" aria-pressed="true">Sounds</button>
+        </div>
 
         <div class="menu-body">
           <p class="hint">Hold the yard against the robots.</p>
 
           <h2 class="ui-label">How to play</h2>
-          <p class="hint">Shoot the robots before they reach you. Each is worth 10, or 15 with a final shot to the head. Health slowly comes back if you aren't hit for a while.</p>
+          <p class="hint">Robots come in waves through the three openings, which only they can pass. Shoot them before they reach you. Each is worth 10, or 15 with a final shot to the head. Health slowly comes back if you aren't hit for a while.</p>
+          <p class="hint">Every fifth wave brings a big one, worth 100. The others keep coming until it falls.</p>
           <p class="hint">Pistol: 12 rounds, one per shot. Rifle: 30 rounds, automatic. Sniper: 5 rounds, powerful, with a scope. Reload when a magazine runs low.</p>
 
           <ul class="keys key-only">
@@ -399,6 +520,7 @@
             <li>Scope (sniper) <span>Hold right button</span></li>
             <li>Reload <span><kbd>R</kbd></span></li>
             <li>Switch gun <span><kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> or wheel</span></li>
+            <li>Sound on/off <span><kbd>M</kbd></span></li>
             <li>Pause / resume <span><kbd>Space</kbd>, <kbd>P</kbd> or <kbd>Esc</kbd></span></li>
             <li>Start / play again <span><kbd>Enter</kbd></span></li>
           </ul>
@@ -418,8 +540,10 @@
   <script src="../engine/3d/math.js"></script>
   <script src="../engine/3d/shapes.js"></script>
   <script src="../engine/3d/gl.js"></script>
+  <script src="../engine/audio/audio.js"></script>
   <script src="world.js"></script>
   <script src="guns.js"></script>
+  <script src="audio.js"></script>
 
   <script>
     // ── arcazooly shared script ───────────────────────────────────────────
@@ -489,24 +613,36 @@
 
     // ── Holdout ───────────────────────────────────────────────────────────
 
-    // The yard and its geometry are in world.js, the guns in guns.js. This is the rules,
-    // the controls and the drawing.
+    // The yard and its geometry are in world.js, the guns in guns.js, the sounds in audio.js.
+    // This is the rules, the controls and the drawing.
 
     const GAME = 'holdout'; // Saves the best score as "arcazooly:holdout:best" (data-best="holdout" on the home page).
+    const AUDIO_PREFS_KEY = 'arcazooly:holdout:audio'; // The Sounds switch: a setting, not a score.
     const EYE_HEIGHT = 1.6;
     const PLAYER_RADIUS = 0.4;
     const WALK_SPEED = 5.5;
     const MAX_HEALTH = 100;
     const REGEN_DELAY = 5; // Seconds without being hit before health comes back…
     const REGEN_RATE = 6; // …this much a second.
-    const BOT_RADIUS = 0.45;
-    const BOT_HEALTH = 100;
-    const BOT_DAMAGE = 10;
-    const BOT_REACH = 1.4;
+    // The two kinds of robot. size scales the model; routes are its ways round the blocks.
+    const ROBOT = { size: 1, radius: 0.45, reach: 1.4, damage: 10, routes: ROUTES, points: 10 };
+    const BOSS = { size: 1.8, radius: 0.8, reach: 1.8, damage: 25, routes: BIG_ROUTES, points: 100 };
+    const BOT_HEALTH = 100; // In the first wave…
+    const BOT_HEALTH_GROWTH = 8; // …and this much more each wave after.
+    const BOSS_HEALTH = 1500; // The first big one…
+    const BOSS_HEALTH_GROWTH = 900; // …and this much more each time after.
+    const BOSS_EVERY = 5; // Waves.
+    const BOSS_PACE = 0.65; // Of a robot's speed.
+    const WAVE_SIZE = 4; // Robots in the first wave…
+    const WAVE_GROWTH = 2; // …and this many more each wave.
+    const BOSS_EXTRA = 4; // A boss wave has these on top, and keeps coming while the boss stands.
+    const MAX_ALIVE = 10; // Robots (not counting the boss) in at once.
+    const FIRST_WAVE_IN = 2; // Seconds.
+    const WAVE_BREAK = 4;
+    const BANNER_TIME = 2.5;
     const BOT_WINDUP = 0.4; // Seconds in reach before the first hit…
     const BOT_HIT_EVERY = 0.9; // …and between hits after that.
     const HEADSHOT = 2; // Damage multiplier.
-    const KILL_POINTS = 10;
     const HEAD_POINTS = 5;
     const DRAW_TIME = 0.35; // Seconds before a gun just switched to can shoot.
     const LOOK_MOUSE = 0.0023; // Radians per pixel moved.
@@ -543,6 +679,10 @@
       eye: hex('#f9d939'),
       spark: hex('#ffd45e'),
       dust: hex('#d8d1c0'),
+      path: hex('#9d937e'),
+      post: hex('#55535c'),
+      boss: hex('#7c3f6e'),
+      boss2: hex('#5f2f55'),
     };
     const SKIES = {
       light: { sky: hex('#d5e3e6'), sun: [0.62, 0.6, 0.55], ambient: [0.5, 0.53, 0.58], fog: [30, 90] },
@@ -558,13 +698,19 @@
     const ammoEl = document.getElementById('ammo');
     const noteEl = document.getElementById('gun-note');
     const scopeButton = document.querySelector('[data-act="scope"]');
+    const waveEl = document.getElementById('wave');
+    const bannerEl = document.getElementById('banner');
+    const bossEl = document.getElementById('boss');
+    const bossBar = document.getElementById('boss-bar');
+    const soundButton = document.getElementById('sound-toggle');
+    const sfxButton = document.getElementById('sfx-toggle');
 
     // 'ready' (before the first move), 'running', 'paused' or 'over'.
     let state = 'ready';
     let player = null; // { x, z, yaw, pitch }
     let health = MAX_HEALTH;
     let sinceHit = 0;
-    let bots = []; // { x, z, yaw, health, speed, walk, attack, flash, deadFor }
+    let bots = []; // { kind, x, z, yaw, health, full, speed, walk, attack, flash, deadFor, gate }
     let sparks = []; // { x, y, z, vx, vy, vz, life, mesh }
     let rounds = []; // Rounds left in each gun's magazine.
     let current = 0; // Index into GUNS.
@@ -577,6 +723,11 @@
     let scopeTouch = false; // The touch button toggles the scope; the mouse holds it.
     let spawnIn = 0;
     let spawning = true; // Tests turn this off and place robots themselves.
+    let wave = 0; // The wave under way, or the last one cleared.
+    let toSpawn = 0; // Robots still to come in this wave.
+    let nextWaveIn = 0; // Seconds of break left; 0 while a wave is under way.
+    let bannerFor = 0;
+    let soundOn = true;
     let clock = 0;
     let stride = 0; // How far walked, for the gun's sway.
     let score = 0;
@@ -612,9 +763,28 @@
       const far = 80, y = -0.02;
       addFlat(data, [-far, y, -far], [far, y, -far], [far, y, far], [-far, y, far], p.grass, [0, 1, 0]);
       const t = 0.6, e = YARD + t;
-      for (const [x0, z0, x1, z1] of [[-e, -e, e, -YARD], [-e, YARD, e, e], [-e, -YARD, -YARD, YARD], [YARD, -YARD, e, YARD]]) {
-        addBox(data, x0, 0, z0, x1, WALL_HEIGHT, z1, p.wall);
-        addBox(data, x0, WALL_HEIGHT, z0, x1, WALL_HEIGHT + 0.25, z1, p.wallTop);
+      // A box between two points on the ground, given as [depth, across] from a side of the yard.
+      const slab = (side, [d0, a0], [d1, a1], y0, y1, color) => {
+        const p0 = gatePoint(side, d0, a0), p1 = gatePoint(side, d1, a1);
+        addBox(data, Math.min(p0.x, p1.x), y0, Math.min(p0.z, p1.z), Math.max(p0.x, p1.x), y1, Math.max(p0.z, p1.z), color);
+      };
+      const wall = (side, from, to) => {
+        slab(side, [YARD, from], [e, to], 0, WALL_HEIGHT, p.wall);
+        slab(side, [YARD, from], [e, to], WALL_HEIGHT, WALL_HEIGHT + 0.25, p.wallTop);
+      };
+      for (const out of [[0, -1], [0, 1], [1, 0], [-1, 0]]) {
+        const gate = GATES.find((g) => g.out[0] === out[0] && g.out[1] === out[1]);
+        // The north and south walls reach over the corners.
+        const end = out[0] ? YARD : e;
+        if (!gate) {
+          wall({ out }, -end, end);
+          continue;
+        }
+        wall(gate, -end, -GATE_HALF);
+        wall(gate, GATE_HALF, end);
+        for (const side of [-1, 1]) slab(gate, [YARD - 0.1, side * GATE_HALF], [e + 0.1, side * (GATE_HALF + 0.4)], 0, WALL_HEIGHT + 0.6, p.post);
+        // A path leading up to it from outside.
+        slab(gate, [YARD, -GATE_HALF], [YARD + 14, GATE_HALF], -0.05, -0.005, p.path);
       }
       for (const b of BLOCKS) {
         const crate = b.kind === 'crate';
@@ -627,20 +797,26 @@
         const along = -26 + hash(i, 0, 1) * 52;
         const out = YARD + 2 + hash(i, 0, 2) * 9;
         const [x, z] = [[along, -out], [out, along], [along, out], [-out, along]][i % 4];
+        // None standing on the way in.
+        if (GATES.some((g) => x * g.out[0] + z * g.out[1] > YARD && Math.abs(x * g.out[1] - z * g.out[0]) < 4)) continue;
         addPine(data, x, 0, z, 1.2 + hash(i, 0, 3), hash(i, 0, 4) * 6, p);
       }
       return data;
     }
 
     // A robot facing +z: body, head and one eye. The legs are drawn apart so they can swing.
-    function botMesh() {
+    // The big one has its own colours and a pair of horns.
+    function botMesh(body, trim, horns) {
       const data = [];
       const p = PALETTE;
-      addBox(data, -0.36, 0.7, -0.22, 0.36, 1.35, 0.22, p.bot);
-      addBox(data, -0.5, 0.72, -0.1, -0.36, 1.28, 0.1, p.bot2);
-      addBox(data, 0.36, 0.72, -0.1, 0.5, 1.28, 0.1, p.bot2);
+      addBox(data, -0.36, 0.7, -0.22, 0.36, 1.35, 0.22, body);
+      addBox(data, -0.5, 0.72, -0.1, -0.36, 1.28, 0.1, trim);
+      addBox(data, 0.36, 0.72, -0.1, 0.5, 1.28, 0.1, trim);
       addBox(data, -0.1, 1.35, -0.1, 0.1, 1.45, 0.1, p.botLeg);
-      addBox(data, -0.25, 1.45, -0.22, 0.25, 1.88, 0.22, p.bot2);
+      addBox(data, -0.25, 1.45, -0.22, 0.25, 1.88, 0.22, trim);
+      if (horns) {
+        for (const x of [-0.22, 0.12]) addBox(data, x, 1.88, -0.05, x + 0.1, 2.12, 0.05, p.eye);
+      }
       return data;
     }
 
@@ -669,10 +845,21 @@
       return data;
     }
 
+    // The barrier across an opening, standing at the origin and facing along z.
+    function barrierMesh() {
+      const data = [];
+      for (let y = 0.15; y < 2.6; y += 0.5) {
+        addFlat(data, [-GATE_HALF, y, 0], [GATE_HALF, y, 0], [GATE_HALF, y + 0.22, 0], [-GATE_HALF, y + 0.22, 0], PALETTE.eye, [0, 0, 1]);
+      }
+      return data;
+    }
+
     function buildModels() {
       meshes = {
         yard: upload(yardMesh()),
-        bot: upload(botMesh()),
+        bot: upload(botMesh(PALETTE.bot, PALETTE.bot2)),
+        boss: upload(botMesh(PALETTE.boss, PALETTE.boss2, true)),
+        barrier: upload(barrierMesh()),
         eye: upload(eyeMesh()),
         leg: upload(legMesh()),
         shadow: upload(shadowMesh()),
@@ -698,7 +885,10 @@
       cooldowns = GUNS.map(() => 0);
       drawing = reloading = recoil = flash = hitShown = 0;
       scopeTouch = false;
-      spawnIn = 1;
+      spawnIn = 0;
+      wave = toSpawn = bannerFor = 0;
+      nextWaveIn = FIRST_WAVE_IN;
+      bannerEl.textContent = '';
       clock = stride = 0;
       score = 0;
       bestAtStart = best;
@@ -714,6 +904,7 @@
     function selectGun(index) {
       if (state !== 'running' || index === current || !GUNS[index]) return;
       current = index;
+      holdoutAudio.play('switch');
       reloading = 0; // Switching away drops a reload.
       // A gun keeps its own wait between shots, so switching away and back can't skip it.
       drawing = DRAW_TIME;
@@ -726,6 +917,7 @@
     function reload() {
       if (state !== 'running' || reloading || rounds[current] >= GUNS[current].mag) return;
       reloading = GUNS[current].reload;
+      holdoutAudio.play('reload');
       scopeTouch = false;
       updateHud();
     }
@@ -736,6 +928,7 @@
       if (cooldowns[current] > 0 || drawing > 0 || reloading || !rounds[current]) return;
       const spread = scoped() ? gun.scopedSpread : gun.spread;
       rounds[current]--;
+      holdoutAudio.play(gun.id);
       cooldowns[current] = gun.interval;
       recoil = 1;
       flash = 0.05;
@@ -772,8 +965,10 @@
       const turn = (x, z) => [x * c - z * s, x * s + z * c];
       const [ox, oz] = turn(eye[0] - bot.x, eye[2] - bot.z);
       const [dx, dz] = turn(dir[0], dir[2]);
-      const o = [ox, eye[1], oz];
-      const d = [dx, dir[1], dz];
+      // Shrunk by the robot's size, so one set of boxes fits both kinds; distances stay the same.
+      const { size } = bot.kind;
+      const o = [ox, eye[1], oz].map((v) => v / size);
+      const d = [dx, dir[1], dz].map((v) => v / size);
       const head = rayBox(o, d, [-0.27, 1.43, -0.25], [0.27, 1.9, 0.25]);
       const body = Math.min(rayBox(o, d, [-0.5, 0.7, -0.24], [0.5, 1.43, 0.24]), rayBox(o, d, [-0.3, 0, -0.14], [0.3, 0.7, 0.14]));
       return { t: Math.min(head, body), head: head < body };
@@ -784,10 +979,20 @@
       bot.flash = 0.1;
       hitShown = 0.2;
       hitmarkEl.classList.toggle('is-kill', bot.health <= 0);
-      if (bot.health > 0) return;
+      if (bot.health > 0) {
+        holdoutAudio.play('hit');
+        return;
+      }
       bot.deadFor = 0.001;
-      burst([bot.x, 1.2, bot.z], meshes.scrap, 10, 4);
-      score += KILL_POINTS + (head ? HEAD_POINTS : 0);
+      const boss = bot.kind === BOSS;
+      burst([bot.x, 1.2 * bot.kind.size, bot.z], meshes.scrap, boss ? 40 : 10, boss ? 7 : 4);
+      holdoutAudio.play(boss ? 'bossDown' : 'kill');
+      // With the big one down, no more come.
+      if (boss) {
+        toSpawn = 0;
+        announce('Boss down!');
+      }
+      score += bot.kind.points + (head ? HEAD_POINTS : 0);
       // Saved straight away, so it's kept even if the tab is closed mid-game.
       if (score > best) {
         best = score;
@@ -802,21 +1007,76 @@
       }
     }
 
-    function addBot(x, z) {
-      // Faster the longer you've held out.
-      const speed = Math.min(3.8, 1.9 + clock * 0.012) * rand(0.9, 1.1);
-      bots.push({ x, z, yaw: Math.atan2(player.x - x, player.z - z), health: BOT_HEALTH, speed, walk: 0, attack: BOT_WINDUP, flash: 0, deadFor: 0 });
+    // A robot, or the big one, at (x, z). `gate` is the opening it still has to walk in through.
+    function addBot(x, z, kind = ROBOT, gate = null) {
+      // Later waves are a little quicker as well as tougher.
+      let speed = Math.min(3.6, 1.9 + Math.max(0, wave - 1) * 0.1);
+      speed *= kind === BOSS ? BOSS_PACE : rand(0.9, 1.1);
+      const health = kind === BOSS
+        ? BOSS_HEALTH + Math.max(0, Math.floor(wave / BOSS_EVERY) - 1) * BOSS_HEALTH_GROWTH
+        : BOT_HEALTH + Math.max(0, wave - 1) * BOT_HEALTH_GROWTH;
+      bots.push({ kind, x, z, yaw: Math.atan2(player.x - x, player.z - z), health, full: health, speed, walk: 0, attack: BOT_WINDUP, flash: 0, deadFor: 0, gate });
     }
 
-    // More robots, more often, as time goes on.
-    function spawn(dt) {
-      spawnIn -= dt;
-      if (!spawning || spawnIn > 0) return;
-      if (bots.filter((b) => !b.deadFor).length >= Math.min(9, 3 + Math.floor(clock / 20))) return;
-      const far = ENTRIES.filter((e) => gap(e, player) > 14);
-      const entry = far[Math.floor(Math.random() * far.length)];
-      addBot(entry.x, entry.z);
-      spawnIn = Math.max(0.9, 2.8 - clock * 0.02);
+    // Outside one of the openings, picking one that isn't crowded.
+    function enter(kind) {
+      const room = GATE_HALF - kind.radius;
+      const spots = GATES.map((gate) => ({ gate, ...gatePoint(gate, YARD + GATE_DEPTH, rand(-room, room)) }));
+      const free = spots.filter((s) => !bots.some((b) => !b.deadFor && gap(b, s) < 2));
+      const from = free.length ? free : spots;
+      const { gate, x, z } = from[Math.floor(Math.random() * from.length)];
+      addBot(x, z, kind, gate);
+    }
+
+    function announce(text) {
+      bannerEl.textContent = text;
+      bannerFor = BANNER_TIME;
+    }
+
+    const bossWave = () => wave > 0 && wave % BOSS_EVERY === 0;
+    const findBoss = () => bots.find((b) => b.kind === BOSS && !b.deadFor);
+
+    function startWave() {
+      wave++;
+      nextWaveIn = 0;
+      toSpawn = WAVE_SIZE + (wave - 1) * WAVE_GROWTH + (bossWave() ? BOSS_EXTRA : 0);
+      spawnIn = 0.6;
+      if (bossWave()) {
+        enter(BOSS);
+        announce(`Wave ${wave}: boss!`);
+        holdoutAudio.play('boss');
+      } else {
+        announce(`Wave ${wave}`);
+        holdoutAudio.play('wave');
+      }
+    }
+
+    // Sends in the wave's robots a few at a time, and starts the next once it's cleared.
+    function updateWaves(dt) {
+      if (!spawning) return;
+      if (nextWaveIn > 0) {
+        nextWaveIn = Math.max(0, nextWaveIn - dt);
+        if (!nextWaveIn) startWave();
+        return;
+      }
+      const boss = findBoss();
+      const alive = bots.filter((b) => b.kind === ROBOT && !b.deadFor).length;
+      spawnIn = Math.max(0, spawnIn - dt);
+      // While the big one stands there's no end to the others.
+      if ((toSpawn > 0 || boss) && !spawnIn && alive < MAX_ALIVE) {
+        enter(ROBOT);
+        toSpawn = Math.max(0, toSpawn - 1);
+        spawnIn = Math.max(0.7, 2 - wave * 0.1);
+      } else if (!toSpawn && !boss && !alive) {
+        nextWaveIn = WAVE_BREAK;
+        // After a boss, its own fanfare is enough.
+        if (bossWave() && bannerFor) {
+          announce(`Boss down! Wave ${wave} cleared`);
+        } else {
+          announce(`Wave ${wave} cleared`);
+          holdoutAudio.play('cleared');
+        }
+      }
     }
 
     function updateBots(dt) {
@@ -825,43 +1085,63 @@
           bot.deadFor += dt;
           continue;
         }
+        const { kind } = bot;
         bot.flash = Math.max(0, bot.flash - dt);
         const distance = gap(bot, player);
         // In reach only counts with nothing solid in between.
-        const inReach = distance < BOT_REACH && !BLOCKS.some((b) => walkHits(bot, player, b, 0));
+        const inReach = distance < kind.reach && !BLOCKS.some((b) => walkHits(bot, player, b, 0)) && (!bot.gate || throughGate(player, bot, bot.gate));
         if (inReach) {
           bot.yaw = Math.atan2(player.x - bot.x, player.z - bot.z);
           bot.attack -= dt;
           if (bot.attack <= 0) {
             bot.attack = BOT_HIT_EVERY;
-            health = Math.max(0, health - BOT_DAMAGE);
+            health = Math.max(0, health - kind.damage);
             sinceHit = 0;
+            holdoutAudio.play('hurt');
           }
         } else {
           bot.attack = BOT_WINDUP;
-          const goal = wayTo(bot, player);
+          // Straight in through its opening first, then after the player.
+          const goal = bot.gate
+            ? gatePoint(bot.gate, YARD - 2, bot.z * bot.gate.out[0] - bot.x * bot.gate.out[1])
+            : wayTo(bot, player, kind.routes);
           const left = gap(bot, goal);
           if (left > 0.01) {
             const step = Math.min(left, bot.speed * dt);
             bot.yaw = Math.atan2(goal.x - bot.x, goal.z - bot.z);
             bot.x += Math.sin(bot.yaw) * step;
             bot.z += Math.cos(bot.yaw) * step;
-            bot.walk += step;
+            bot.walk += step / kind.size;
           }
         }
-        // Keep apart from each other and from the player.
+        // Keep apart from each other and from the player. The big one shoulders the others aside.
         for (const other of [...bots, player]) {
-          if (other === bot || other.deadFor) continue;
+          if (other === bot || other.deadFor || (kind === BOSS && other.kind === ROBOT)) continue;
           const d = gap(bot, other);
-          const min = BOT_RADIUS + (other === player ? PLAYER_RADIUS : BOT_RADIUS);
+          const min = kind.radius + (other === player ? PLAYER_RADIUS : other.kind.radius);
           if (d > 0.001 && d < min) {
-            bot.x += ((bot.x - other.x) / d) * (min - d) * (other === player ? 1 : 0.5);
-            bot.z += ((bot.z - other.z) / d) * (min - d) * (other === player ? 1 : 0.5);
+            const share = other === player || other.kind === BOSS ? 1 : 0.5;
+            bot.x += ((bot.x - other.x) / d) * (min - d) * share;
+            bot.z += ((bot.z - other.z) / d) * (min - d) * share;
           }
         }
-        collide(bot, BOT_RADIUS);
+        if (bot.gate) passGate(bot);
+        else collide(bot, kind.radius);
       }
       bots = bots.filter((b) => b.deadFor < 0.5);
+    }
+
+    // Keeps a robot between the posts until it's all the way in.
+    function passGate(bot) {
+      const [ox, oz] = bot.gate.out;
+      const depth = bot.x * ox + bot.z * oz;
+      if (depth <= YARD - bot.kind.radius - 0.1) {
+        bot.gate = null;
+        return;
+      }
+      const room = GATE_HALF - bot.kind.radius;
+      const across = Math.max(-room, Math.min(room, bot.z * ox - bot.x * oz));
+      Object.assign(bot, gatePoint(bot.gate, depth, across));
     }
 
     function walk(dt) {
@@ -891,7 +1171,10 @@
       drawing = tick(drawing);
       if (reloading) {
         reloading = tick(reloading);
-        if (!reloading) rounds[current] = GUNS[current].mag;
+        if (!reloading) {
+          rounds[current] = GUNS[current].mag;
+          holdoutAudio.play('reloaded');
+        }
       }
       // Automatic guns fire for as long as the trigger is held; the others once per pull (see pullTrigger).
       if (GUNS[current].auto && held.fire.size) shoot();
@@ -908,7 +1191,9 @@
       }
       sparks = sparks.filter((s) => s.life > 0);
 
-      spawn(dt);
+      bannerFor = Math.max(0, bannerFor - dt);
+      if (!bannerFor) setText(bannerEl, '');
+      updateWaves(dt);
       updateBots(dt);
       sinceHit += dt;
       if (health > 0 && sinceHit > REGEN_DELAY) health = Math.min(MAX_HEALTH, health + REGEN_RATE * dt);
@@ -921,8 +1206,10 @@
       forgetInput();
       scopeTouch = false;
       setState('over');
+      holdoutAudio.play('over');
       document.exitPointerLock?.();
-      const result = score > bestAtStart ? `Score ${score} · new best!` : `Score ${score} · best ${best}`;
+      const reached = wave ? `Wave ${wave} · ` : '';
+      const result = reached + (score > bestAtStart ? `Score ${score} · new best!` : `Score ${score} · best ${best}`);
       showMessage('Overrun!', result, 'Play again');
     }
 
@@ -937,6 +1224,7 @@
     function pullTrigger(source) {
       if (state !== 'running') return;
       held.fire.add(source);
+      if (!rounds[current] && !reloading && !drawing) holdoutAudio.play('empty');
       shoot();
       updateHud();
       render();
@@ -1008,6 +1296,7 @@
     function setState(next) {
       state = next;
       showState(next);
+      holdoutAudio.setGameState(next);
       updateHud();
       if (!gl) {
         showMessage('No 3D here', "This browser can't draw 3D graphics (WebGL is off or missing), so Holdout can't run.", 'Start');
@@ -1032,6 +1321,19 @@
       return button;
     });
 
+    function setSound(on) {
+      soundOn = on;
+      holdoutAudio.setPrefs({ music: false, sounds: on });
+      sfxButton.setAttribute('aria-pressed', String(on));
+      soundButton.toggleAttribute('data-muted', !on);
+      soundButton.setAttribute('aria-label', on ? 'Mute' : 'Unmute');
+    }
+
+    function toggleSound() {
+      setSound(!soundOn);
+      saveSoundSettings(AUDIO_PREFS_KEY, { music: false, sounds: soundOn });
+    }
+
     // Writes only what changed: this runs every step.
     function setText(el, text) {
       if (el.textContent !== text) el.textContent = text;
@@ -1048,6 +1350,15 @@
       const how = touchScreen.matches ? 'tap Reload' : 'press R';
       setText(noteEl, reloading ? 'Reloading…' : rounds[current] ? '' : `Empty: ${how}`);
       slots.forEach((slot, i) => slot.setAttribute('aria-pressed', String(i === current)));
+      setText(waveEl, `Wave ${Math.max(1, wave)}`);
+      const boss = findBoss();
+      bossEl.hidden = !boss || state === 'ready' || state === 'over';
+      document.body.classList.toggle('has-boss', !bossEl.hidden);
+      if (boss) {
+        const percent = Math.ceil((boss.health / boss.full) * 100);
+        bossBar.firstElementChild.style.width = `${percent}%`;
+        bossBar.setAttribute('aria-valuenow', String(percent));
+      }
       scopeButton.disabled = !gun.scope;
       scopeButton.setAttribute('aria-pressed', String(scopeTouch));
       document.body.classList.toggle('scoped', state !== 'ready' && state !== 'over' && scoped());
@@ -1080,19 +1391,29 @@
       for (const bot of bots) drawBot(bot);
       for (const s of sparks) drawMesh(s.mesh, place(s.x, s.y, s.z, s.life * 9, s.life * 7, 0, 0.07), { glow: 0.6 });
       for (const bot of bots) {
-        if (!bot.deadFor) drawSeeThrough(meshes.shadow, place(bot.x, 0.02, bot.z, bot.yaw), 0.25);
+        if (!bot.deadFor) drawSeeThrough(meshes.shadow, place(bot.x, 0.02, bot.z, bot.yaw, 0, 0, bot.kind.size), 0.25);
       }
+      // The barriers shine by their own light, and don't hide what's behind them.
+      gl.enable(gl.BLEND);
+      gl.depthMask(false);
+      for (const gate of GATES) {
+        const { x, z } = gatePoint(gate, YARD + 0.3, 0);
+        drawMesh(meshes.barrier, place(x, 0, z, gate.out[0] ? Math.PI / 2 : 0), { glow: 1, alpha: 0.45 });
+      }
+      gl.depthMask(true);
+      gl.disable(gl.BLEND);
       if (!zoomed && state !== 'over') drawGun(aspect);
     }
 
     function drawBot(bot) {
       // A beaten robot topples backwards and shrinks away.
       const fall = bot.deadFor / 0.5;
-      const size = 1 - fall * 0.6;
+      const size = bot.kind.size * (1 - fall * 0.6);
       const lean = -fall * 1.4;
-      const glow = bot.flash > 0 ? 0.85 : 0;
+      // Fainter on the big one, which would otherwise stay lit under steady fire.
+      const glow = bot.flash > 0 ? (bot.kind === BOSS ? 0.4 : 0.85) : 0;
       const body = place(bot.x, 0, bot.z, bot.yaw, lean, 0, size);
-      drawMesh(meshes.bot, body, { glow });
+      drawMesh(bot.kind === BOSS ? meshes.boss : meshes.bot, body, { glow });
       drawMesh(meshes.eye, body, { glow: 1 });
       const swing = Math.sin(bot.walk * 4) * 0.6;
       for (const side of [-1, 1]) {
@@ -1129,6 +1450,9 @@
 
     // ── Input ──
 
+    // Browsers only allow sound after the player does something.
+    holdoutAudio.listen();
+
     bindKeys({
       direction(e) {
         const move = KEY_MOVES[e.code];
@@ -1144,6 +1468,7 @@
       pause,
       other: {
         KeyR: reload,
+        KeyM: toggleSound,
         Digit1: () => selectGun(0),
         Digit2: () => selectGun(1),
         Digit3: () => selectGun(2),
@@ -1282,11 +1607,15 @@
 
     bindButtons({ primary: primaryAction, running: () => state === 'running', pause, resume: run, newGame });
 
+    soundButton.addEventListener('click', toggleSound);
+    sfxButton.addEventListener('click', toggleSound);
+
     // Pause when the player looks away, and forget what was held then.
     watchAway(() => {
+      holdoutAudio.setAway(true);
       forgetInput();
       pause();
-    });
+    }, () => holdoutAudio.setAway(false));
 
     darkScheme.addEventListener('change', () => {
       readSky();
@@ -1294,6 +1623,7 @@
     });
     addEventListener('resize', fitView);
 
+    setSound(loadSoundSettings(AUDIO_PREFS_KEY).sounds);
     if (initGL(canvas)) buildModels();
     readSky();
     newGame();
@@ -1315,7 +1645,29 @@
       spawning(on) {
         spawning = on;
       },
-      addBot,
+      // A robot or the boss, already inside the yard.
+      addBot: (x, z, boss = false) => addBot(x, z, boss ? BOSS : ROBOT),
+      // Begins wave n at once.
+      wave(n) {
+        wave = n - 1;
+        startWave();
+        updateHud();
+      },
+      // Takes every robot but the boss out of the yard, or hurts the boss.
+      clearRobots() {
+        bots = bots.filter((b) => b.kind === BOSS);
+      },
+      hurtBoss(amount) {
+        damage(findBoss(), amount, false);
+        updateHud();
+      },
+      // Keeps the player standing through long tests.
+      heal() {
+        health = MAX_HEALTH;
+      },
+      sounds: () => holdoutAudio.info().log.map((entry) => entry.name),
+      clearSounds: () => holdoutAudio.clearLog(),
+      audio: () => holdoutAudio.info(),
       place(x, z, yaw = 0, pitch = 0) {
         Object.assign(player, { x, z, yaw, pitch });
         render();
@@ -1330,7 +1682,8 @@
       read: () => ({
         state, health, score, best, gun: GUNS[current].id, rounds: [...rounds], reloading, scoped: scoped(),
         x: player.x, z: player.z, yaw: player.yaw, pitch: player.pitch,
-        bots: bots.filter((b) => !b.deadFor).map((b) => ({ x: b.x, z: b.z, health: b.health })),
+        wave, toSpawn, nextWaveIn,
+        bots: bots.filter((b) => !b.deadFor).map((b) => ({ x: b.x, z: b.z, health: b.health, boss: b.kind === BOSS, entering: !!b.gate })),
       }),
     };
   </script>

@@ -15,13 +15,24 @@ const BLOCKS = [
   { x: 6.5, z: 10, hx: 0.8, hz: 0.8, h: 1.6, kind: 'crate' },
 ];
 
-// Where robots come in, just inside the walls.
-const ENTRIES = [-12, 0, 12].flatMap((t) => [
-  { x: t, z: -YARD + 1 },
-  { x: t, z: YARD - 1 },
-  { x: -YARD + 1, z: t },
-  { x: YARD - 1, z: t },
-]);
+// Openings in the north, east and west walls, where robots come in. `out` points out of the yard
+// as [x, z]. A barrier across each keeps the player in; robots and bullets pass.
+const GATES = [{ out: [0, -1] }, { out: [1, 0] }, { out: [-1, 0] }];
+const GATE_HALF = 1.7; // Half an opening's width.
+const GATE_DEPTH = 5; // How far outside the wall robots appear.
+
+// The point `depth` from the centre towards a gate, `across` to one side of its middle.
+const gatePoint = ({ out: [ox, oz] }, depth, across) => ({ x: ox * depth - oz * across, z: oz * depth + ox * across });
+
+// Whether the straight line between someone in the yard and someone outside a gate goes through
+// the opening, not the wall beside it.
+function throughGate(inside, outside, { out: [ox, oz] }) {
+  const depth = (p) => p.x * ox + p.z * oz;
+  const across = (p) => p.z * ox - p.x * oz;
+  if (depth(outside) <= YARD) return true;
+  const t = (YARD - depth(inside)) / (depth(outside) - depth(inside));
+  return Math.abs(across(inside) + (across(outside) - across(inside)) * t) < GATE_HALF;
+}
 
 // Moves a circle on the ground out of the blocks and keeps it inside the walls.
 function collide(p, radius) {
@@ -69,10 +80,15 @@ function rayWorld(o, d) {
   let t = Infinity;
   for (const b of BLOCKS) t = Math.min(t, rayBox(o, d, [b.x - b.hx, 0, b.z - b.hz], [b.x + b.hx, b.h, b.z + b.hz]));
   if (d[1] < 0) t = Math.min(t, -o[1] / d[1]);
-  for (const i of [0, 2]) {
+  // i is the axis a wall faces along, j the one it runs along.
+  for (const [i, j] of [[0, 2], [2, 0]]) {
     if (Math.abs(d[i]) < 1e-9) continue;
-    const wall = (Math.sign(d[i]) * YARD - o[i]) / d[i];
-    if (o[1] + d[1] * wall <= WALL_HEIGHT) t = Math.min(t, wall);
+    const side = Math.sign(d[i]);
+    const wall = (side * YARD - o[i]) / d[i];
+    const along = o[j] + d[j] * wall;
+    if (wall < 0 || Math.abs(along) > YARD + 0.6 || o[1] + d[1] * wall > WALL_HEIGHT) continue;
+    const open = Math.abs(along) < GATE_HALF && GATES.some((g) => g.out[i / 2] === side);
+    if (!open) t = Math.min(t, wall);
   }
   return t;
 }
@@ -84,42 +100,48 @@ function walkHits(a, c, b, grow) {
 
 const gap = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 
-// Spots just off every block's corners: the places to turn on a way round them.
-const CORNERS = BLOCKS.flatMap((b) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sz]) => ({ x: b.x + sx * (b.hx + 0.55), z: b.z + sz * (b.hz + 0.55) })));
-
 const within = (p, b, grow) => Math.abs(p.x - b.x) < b.hx + grow && Math.abs(p.z - b.z) < b.hz + grow;
 
-// Whether there's a straight walk from a to c, keeping a little less than a robot's width off the
-// blocks. Someone pressed closer to a block than that (round a corner, say) is looked for with no
-// margin, or they couldn't be seen from anywhere; collide() takes care of the rest.
-const openWalk = (a, c) => !BLOCKS.some((b) => walkHits(a, c, b, within(a, b, 0.35) || within(c, b, 0.35) ? 0 : 0.35));
+// Whether there's a straight walk from a to c, keeping `margin` off the blocks. Someone pressed
+// closer to a block than that (round a corner, say) is looked for with no margin, or they
+// couldn't be seen from anywhere; collide() takes care of the rest.
+const openWalk = (a, c, margin) => !BLOCKS.some((b) => walkHits(a, c, b, within(a, b, margin) || within(c, b, margin) ? 0 : margin));
 
-// Which corners can be walked between, worked out once.
-const LINKS = CORNERS.map((a) => CORNERS.map((c) => a !== c && openWalk(a, c)));
+// For one size of robot: spots just off every block's corners, the places to turn on a way round
+// them, and which of those can be walked between. The margin is a little less than its width.
+function routes(margin) {
+  const off = margin + 0.2;
+  const corners = BLOCKS.flatMap((b) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([sx, sz]) => ({ x: b.x + sx * (b.hx + off), z: b.z + sz * (b.hz + off) })));
+  const links = corners.map((a) => corners.map((c) => a !== c && openWalk(a, c, margin)));
+  return { margin, corners, links };
+}
+
+const ROUTES = routes(0.35);
+const BIG_ROUTES = routes(0.7);
 
 // Where to head for next on the way from `from` to `to`: straight there, or to the corner that
 // starts the shortest way round the blocks.
-function wayTo(from, to) {
-  if (openWalk(from, to)) return to;
+function wayTo(from, to, { margin, corners, links } = ROUTES) {
+  if (openWalk(from, to, margin)) return to;
   // How far each corner is from the target, going by other corners where needed (Dijkstra).
-  const left = CORNERS.map((c) => (openWalk(c, to) ? gap(c, to) : Infinity));
+  const left = corners.map((c) => (openWalk(c, to, margin) ? gap(c, to) : Infinity));
   const done = new Set();
-  while (done.size < CORNERS.length) {
+  while (done.size < corners.length) {
     let near = -1;
     left.forEach((d, i) => {
       if (!done.has(i) && (near < 0 || d < left[near])) near = i;
     });
     done.add(near);
-    CORNERS.forEach((c, i) => {
-      if (LINKS[near][i]) left[i] = Math.min(left[i], left[near] + gap(CORNERS[near], c));
+    corners.forEach((c, i) => {
+      if (links[near][i]) left[i] = Math.min(left[i], left[near] + gap(corners[near], c));
     });
   }
   let best = to;
   let cost = Infinity;
-  CORNERS.forEach((c, i) => {
+  corners.forEach((c, i) => {
     // A corner already reached is no place to head for.
     const d = gap(from, c);
-    if (d < 0.15 || d + left[i] >= cost || !openWalk(from, c)) return;
+    if (d < 0.15 || d + left[i] >= cost || !openWalk(from, c, margin)) return;
     best = c;
     cost = d + left[i];
   });

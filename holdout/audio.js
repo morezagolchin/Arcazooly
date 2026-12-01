@@ -1,0 +1,56 @@
+// Holdout sound: its effects, on the shared engine/audio (which handles unlocking, muting and
+// pausing). It only listens to the game and never changes it.
+
+const holdoutAudio = (() => {
+  // A run of notes, `step` seconds apart.
+  const notes = ({ tone }, t, type, freqs, step, length, peak) => freqs.forEach((f, n) => tone(type, f, t + n * step, length, peak));
+  const click = ({ hiss }, t, freq, peak) => hiss('bandpass', freq, t, 0.04, peak, { attack: 0.002, q: 3 });
+
+  // A shot: a crack of noise over a falling thump.
+  const bang = ({ tone, hiss }, t, { crack, length, thump, level }) => {
+    hiss('lowpass', crack, t, length, 0.7 * level, { attack: 0.002 });
+    tone('triangle', thump, t, length * 0.8, 0.6 * level, { slideTo: thump / 4 });
+  };
+
+  const SOUNDS = {
+    pistol: (kit, t) => bang(kit, t, { crack: 3200, length: 0.16, thump: 220, level: 0.8 }),
+    rifle: (kit, t) => bang(kit, t, { crack: 2400, length: 0.1, thump: 170, level: 0.6 }),
+    sniper: (kit, t) => {
+      bang(kit, t, { crack: 4500, length: 0.45, thump: 130, level: 1 });
+      kit.hiss('bandpass', 700, t + 0.12, 0.5, 0.2, { attack: 0.05 }); // Its echo.
+    },
+    empty: (kit, t) => click(kit, t, 3500, 0.5),
+    reload: (kit, t) => {
+      click(kit, t, 1800, 0.45);
+      click(kit, t + 0.18, 1200, 0.4);
+    },
+    reloaded: (kit, t) => {
+      click(kit, t, 2200, 0.5);
+      click(kit, t + 0.08, 3000, 0.5);
+    },
+    switch: (kit, t) => click(kit, t, 1500, 0.35),
+    hit: ({ tone }, t) => tone('square', 1200, t + 0.03, 0.05, 0.12),
+    kill: ({ tone, hiss }, t) => {
+      tone('sawtooth', 420, t, 0.25, 0.2, { slideTo: 60 });
+      hiss('bandpass', 1400, t, 0.2, 0.3);
+    },
+    hurt: ({ tone, hiss }, t) => {
+      tone('sine', 140, t, 0.2, 0.7, { slideTo: 60 });
+      hiss('lowpass', 600, t, 0.12, 0.4);
+    },
+    wave: (kit, t) => notes(kit, t, 'square', [392, 523], 0.16, 0.22, 0.16),
+    cleared: (kit, t) => notes(kit, t, 'triangle', [523, 659, 784], 0.1, 0.18, 0.3),
+    boss: ({ tone }, t) => [0, 0.5].forEach((at) => {
+      tone('sawtooth', 87, t + at, 0.42, 0.32, { attack: 0.04 });
+      tone('sawtooth', 92, t + at, 0.42, 0.32, { attack: 0.04 });
+    }),
+    bossDown: (kit, t) => {
+      kit.tone('sawtooth', 200, t, 0.9, 0.35, { slideTo: 35 });
+      kit.hiss('lowpass', 900, t, 0.7, 0.5);
+      notes(kit, t + 0.5, 'triangle', [523, 659, 784, 1047], 0.11, 0.25, 0.3);
+    },
+    over: (kit, t) => notes(kit, t, 'triangle', [392, 311, 233], 0.22, 0.35, 0.35),
+  };
+
+  return createAudio({ sfxGain: 0.6, sounds: SOUNDS });
+})();
