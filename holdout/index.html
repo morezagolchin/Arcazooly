@@ -784,7 +784,7 @@
     const WALK_SPEED = 5.5;
     const SPRINT_PACE = 1.55; // Of the walking speed; the others are slower.
     const CROUCH_PACE = 0.5;
-    const BACK_PACE = 0.3; // Backwards, slow enough for a robot to catch up.
+    const BACK_PACE = 0.45; // Backwards, slower than any other way.
     const CROUCH_SPREAD = 0.6; // A crouching shot strays this much as one standing.
     const GRAVITY = 22;
     const JUMP_SPEED = 7.2; // Up to about 1.2 m.
@@ -796,10 +796,11 @@
     const REGEN_RATE = 6; // …this much a second.
     // The kinds of robot. size scales the model; margin is how far it keeps off blocks on its way
     // (a little less than its width); pace and health are against the wave's pace and BOT_HEALTH.
-    const ROBOT = { mesh: 'bot', size: 1, radius: 0.45, reach: 1.4, damage: 10, margin: 0.35, points: 10, cash: 15, pace: 1, health: 1 };
-    const RUNNER = { mesh: 'runner', size: 0.9, radius: 0.4, reach: 1.35, damage: 8, margin: 0.3, points: 10, cash: 15, pace: 1.3, health: 0.6 };
-    const HEAVY = { mesh: 'heavy', size: 1.2, radius: 0.55, reach: 1.5, damage: 15, margin: 0.5, points: 15, cash: 25, pace: 0.8, health: 1.8 };
-    const BOSS = { mesh: 'boss', size: 1.8, radius: 0.8, reach: 1.8, damage: 25, margin: 0.7, points: 100, pace: 0.65, boss: true };
+    const ROBOT = { mesh: 'bot', size: 1, radius: 0.45, reach: 1.4, damage: 10, margin: 0.35, points: 10, cash: 15, pace: 1, health: 1, sound: 'step', every: 0.95 };
+    const RUNNER = { mesh: 'runner', size: 0.9, radius: 0.4, reach: 1.35, damage: 8, margin: 0.3, points: 10, cash: 15, pace: 1.3, health: 0.6, wheels: true, sound: 'motor', every: 0.6 };
+    const HEAVY = { mesh: 'heavy', size: 1.2, radius: 0.55, reach: 1.5, damage: 15, margin: 0.5, points: 15, cash: 25, pace: 0.8, health: 1.8, sound: 'stomp', every: 1.25 };
+    const BOSS = { mesh: 'boss', size: 1.8, radius: 0.8, reach: 1.8, damage: 25, margin: 0.7, points: 100, pace: 0.65, boss: true, sound: 'bossStep', every: 1.5 };
+    const HEAR_RANGE = 28; // Robots further than this (metres) make no sound.
     const KINDS = [ROBOT, RUNNER, HEAVY, BOSS];
     const BOT_HEALTH = 100; // A normal robot's, in the first five waves…
     const HEALTH_STEP = 0.3; // …and this share of that more after every…
@@ -1047,7 +1048,7 @@
 
     // A robot facing +z: body, head and one eye. The legs are drawn apart so they can swing.
     // The big one has its own colours and a pair of horns.
-    function botMesh(body, trim, horns) {
+    function botMesh(body, trim, horns, wheels) {
       const data = [];
       const p = PALETTE;
       addBox(data, -0.36, 0.7, -0.22, 0.36, 1.35, 0.22, body);
@@ -1058,12 +1059,25 @@
       if (horns) {
         for (const x of [-0.22, 0.12]) addBox(data, x, 1.88, -0.05, x + 0.1, 2.12, 0.05, p.eye);
       }
+      // Wheels instead of legs: a low hull between them (the wheels are drawn apart, so they can turn).
+      if (wheels) {
+        addBox(data, -0.32, 0.3, -0.3, 0.32, 0.7, 0.3, trim);
+        addBox(data, -0.5, 0.26, -0.06, 0.5, 0.34, 0.06, p.botLeg); // The axle.
+      }
       return data;
     }
 
     function eyeMesh() {
       const data = [];
       addBox(data, -0.15, 1.62, 0.21, 0.15, 1.74, 0.25, PALETTE.eye);
+      return data;
+    }
+
+    // A wheel on its side, hub at the origin: two of these a quarter-turn apart make an octagon.
+    function wheelMesh() {
+      const data = [];
+      addBox(data, -0.08, -0.3, -0.3, 0.08, 0.3, 0.3, hex('#3a3942'));
+      addBox(data, -0.1, -0.12, -0.12, 0.1, 0.12, 0.12, PALETTE.eye);
       return data;
     }
 
@@ -1114,7 +1128,8 @@
       meshes = {
         maps,
         bot: upload(botMesh(PALETTE.bot, PALETTE.bot2)),
-        runner: upload(botMesh(PALETTE.runner, PALETTE.runner2)),
+        runner: upload(botMesh(PALETTE.runner, PALETTE.runner2, false, true)),
+        wheel: upload(wheelMesh()),
         heavy: upload(botMesh(PALETTE.heavy, PALETTE.heavy2)),
         boss: upload(botMesh(PALETTE.boss, PALETTE.boss2, true)),
         knife: upload(knifeMesh()),
@@ -1353,7 +1368,7 @@
       const health = kind.boss
         ? BOSS_HEALTH + Math.max(0, Math.floor(wave / BOSS_EVERY) - 1) * BOSS_HEALTH_GROWTH
         : Math.round(BOT_HEALTH * kind.health * (1 + HEALTH_STEP * healthTier()));
-      bots.push({ kind, x, z, yaw: Math.atan2(player.x - x, player.z - z), health, full: health, speed, walk: 0, attack: BOT_WINDUP, flash: 0, deadFor: 0, gate, think: 0, corner: null });
+      bots.push({ kind, x, z, yaw: Math.atan2(player.x - x, player.z - z), health, full: health, speed, walk: 0, attack: BOT_WINDUP, flash: 0, deadFor: 0, gate, think: 0, corner: null, noise: rand(0, kind.every) });
     }
 
     // How many times robots have got tougher: after waves 5, 10, …
@@ -1431,6 +1446,17 @@
       }
     }
 
+    // A robot has gone `step` further: its legs or wheels turn and, every so often, it's heard,
+    // louder the nearer it is.
+    function walked(bot, step) {
+      bot.walk += step / bot.kind.size;
+      bot.noise -= step;
+      if (bot.noise > 0) return;
+      bot.noise += bot.kind.every;
+      const near = 1 - gap(bot, player) / HEAR_RANGE;
+      if (near > 0.1) holdoutAudio.play(bot.kind.sound, near * near);
+    }
+
     function updateBots(dt) {
       for (const bot of bots) {
         if (bot.deadFor) {
@@ -1452,8 +1478,17 @@
             sinceHit = 0;
             holdoutAudio.play('hurt');
           }
+          // Keeps up with someone backing away, so they can't just slip out of reach mid-swing.
+          const touching = kind.radius + PLAYER_RADIUS + 0.1;
+          if (distance > touching) {
+            const step = Math.min(distance - touching, bot.speed * dt);
+            bot.x += Math.sin(bot.yaw) * step;
+            bot.z += Math.cos(bot.yaw) * step;
+            walked(bot, step);
+          }
         } else {
-          bot.attack = BOT_WINDUP;
+          // Out of reach for a moment, the wind-up doesn't start over, only slips back.
+          bot.attack = Math.min(BOT_WINDUP, bot.attack + dt);
           // Straight in through its opening first, then after the player.
           const goal = bot.gate
             ? gatePoint(bot.gate, bot.gate.wall - 2, alongOf(bot.gate, bot))
@@ -1464,7 +1499,7 @@
             bot.yaw = Math.atan2(goal.x - bot.x, goal.z - bot.z);
             bot.x += Math.sin(bot.yaw) * step;
             bot.z += Math.cos(bot.yaw) * step;
-            bot.walk += step / kind.size;
+            walked(bot, step);
           }
         }
         // Keep apart from each other and from the player. The big one shoulders the others aside.
@@ -2117,6 +2152,13 @@
       drawMesh(meshes.eye, body, { glow: 1 });
       const swing = Math.sin(bot.walk * 4) * 0.6;
       for (const side of [-1, 1]) {
+        if (bot.kind.wheels) {
+          // Rolling: it turns as far as the robot has gone, over the wheel's 0.3 radius.
+          const x = bot.x + Math.cos(bot.yaw) * 0.42 * side * size;
+          const z = bot.z - Math.sin(bot.yaw) * 0.42 * side * size;
+          for (const quarter of [0, Math.PI / 4]) drawMesh(meshes.wheel, place(x, 0.3 * size * (1 - fall * 0.7), z, bot.yaw, -bot.walk / 0.3 + quarter + lean, 0, size), { glow });
+          continue;
+        }
         const x = bot.x + Math.cos(bot.yaw) * 0.18 * side * size;
         const z = bot.z - Math.sin(bot.yaw) * 0.18 * side * size;
         drawMesh(meshes.leg, place(x, 0.7 * size * (1 - fall * 0.7), z, bot.yaw, swing * side + lean, 0, size), { glow });
@@ -2145,8 +2187,9 @@
       const model = place(x, y, z, 0.05 + sprintAmount * 0.25, pitch, roll, GUN_SIZE);
       drawMesh(meshes.guns[current], model);
       if (swing >= 0) {
-        const kx = 0.32 - swing * 0.6, ky = -0.2 + out * 0.1;
-        drawMesh(meshes.knife, place(kx, ky, -0.5 - out * 0.12, 0.9 - swing * 1.9, 0.1, 0.5 - swing, 0.8));
+        // In from the left, a thrust across and forward, and back out to the left.
+        const kx = -0.45 + out * 0.5, ky = -0.3 + out * 0.17, kz = -0.4 - out * 0.4;
+        drawMesh(meshes.knife, place(kx, ky, kz, -0.9 + out * 0.95, 0.1 * out, -0.5 * (1 - out), 0.8));
       }
       if (flash > 0) {
         const m = gun.muzzle;

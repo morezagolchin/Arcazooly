@@ -45,6 +45,25 @@ const holdoutAudio = (() => {
       tone('square', 200, t, 0.08, 0.25, { slideTo: 80 });
       hiss('lowpass', 1200, t, 0.08, 0.3);
     },
+    // Robots walking, quieter the further they are (strength): clanking steps, a runner's electric
+    // motor, a heavy's thud and the big one's tread.
+    step: ({ tone, hiss }, t, s) => {
+      tone('square', 150, t, 0.09, 0.2 * s, { slideTo: 75 });
+      hiss('bandpass', 1800, t, 0.05, 0.14 * s);
+    },
+    motor: ({ tone }, t, s) => {
+      tone('sawtooth', 330, t, 0.34, 0.09 * s, { attack: 0.12, slideTo: 480 });
+      tone('square', 1350, t, 0.34, 0.025 * s, { attack: 0.12, slideTo: 1950 });
+      tone('sine', 165, t, 0.34, 0.08 * s, { attack: 0.12, slideTo: 240 });
+    },
+    stomp: ({ tone, hiss }, t, s) => {
+      tone('triangle', 75, t, 0.28, 0.6 * s, { slideTo: 35 });
+      hiss('lowpass', 320, t, 0.16, 0.4 * s);
+    },
+    bossStep: ({ tone, hiss }, t, s) => {
+      tone('triangle', 52, t, 0.45, 0.8 * s, { slideTo: 24 });
+      hiss('lowpass', 220, t, 0.3, 0.55 * s);
+    },
     hit: ({ tone }, t) => tone('square', 1200, t + 0.03, 0.05, 0.12),
     kill: ({ tone, hiss }, t) => {
       tone('sawtooth', 420, t, 0.25, 0.2, { slideTo: 60 });

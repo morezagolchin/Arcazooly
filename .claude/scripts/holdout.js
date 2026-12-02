@@ -438,15 +438,48 @@
     for (const k of keys) key(k, 'keyup');
     return Math.hypot(G.read().x - before.x, G.read().z - before.z);
   };
+  const crouchPace0 = pace(0, ['ControlLeft', 'KeyW']);
   const forwardPace = pace(0, ['KeyW']), backPace = pace(0, ['KeyS']), sidePace = pace(0, ['KeyD']);
   check('forwards is 5.5 a second', Math.abs(forwardPace - 5.5) < 0.1, forwardPace);
-  check('backwards is slow', Math.abs(backPace - 1.65) < 0.1, backPace);
-  check('a robot can catch up with that', backPace < 1.9 * 0.9, backPace);
+  check('backwards is 45% of that', Math.abs(backPace - 5.5 * 0.45) < 0.1, backPace);
+  check('and slower than anything else', backPace < sidePace && backPace < forwardPace, [backPace, sidePace]);
   check('sideways is full speed', Math.abs(sidePace - 5.5) < 0.1, sidePace);
   const sprintPace = pace(0, ['ShiftLeft', 'KeyW']), crouchPace = pace(0, ['ControlLeft', 'KeyW']);
   check('sprinting is quicker', Math.abs(sprintPace - 5.5 * 1.55) < 0.2, sprintPace);
   check('crouching is slower', Math.abs(crouchPace - 2.75) < 0.2, crouchPace);
-  check('sprinting backwards is no quicker', pace(0, ['ShiftLeft', 'KeyS']) < 2, pace(0, ['ShiftLeft', 'KeyS']));
+  check('sprinting backwards is no quicker', pace(0, ['ShiftLeft', 'KeyS']) < 2.6, pace(0, ['ShiftLeft', 'KeyS']));
+
+  // Backing away does not make a robot miss: it keeps up, and its swing lands.
+  for (const [kind, touching] of [[false, 0.95], ['runner', 0.9], ['heavy', 1.05]]) {
+    // The robot is right in front of the player (who faces west), and they back away east.
+    fresh(); G.place(-12, -13, Math.PI / 2); G.addBot(-12 - touching, -13, kind);
+    key('KeyS'); G.step(3); key('KeyS', 'keyup');
+    check(`a robot hits someone backing away (${kind || 'robot'})`, G.read().health < 100, G.read());
+  }
+  fresh(); G.place(-12, -13, Math.PI / 2); G.addBot(-12.95, -13); key('KeyS'); G.step(0.3);
+  const closing = G.read().bots[0];
+  check('it closes in rather than stopping', Math.hypot(closing.x - G.read().x, closing.z - G.read().z) < 1.45, closing);
+  key('KeyS', 'keyup');
+  // A swing begun is not forgotten the moment the player steps out of reach.
+  fresh(); G.place(-12, -13, Math.PI / 2); G.addBot(-13.3, -13); G.step(0.3); const nearHealth = G.read().health;
+  G.place(-9, -13, Math.PI / 2); G.step(0.05); G.place(-12, -13, Math.PI / 2); G.step(0.3);
+  check('stepping out of reach for a moment does not reset the swing', G.read().health < nearHealth, G.read().health);
+
+  // Robots are heard walking: each kind its own sound, louder when near, silent when far.
+  fresh(); G.place(0, 14, 0);
+  const noises = {};
+  for (const [kind, name] of [[false, 'step'], ['runner', 'motor'], ['heavy', 'stomp']]) {
+    G.reset(); G.spawning(false); G.start(); G.place(0, 14, 0); G.addBot(0, -2, kind); G.clearSounds(); G.step(3);
+    noises[name] = G.sounds().filter((n) => n === name).length;
+  }
+  check('each kind has its own sound', noises.step > 0 && noises.motor > 0 && noises.stomp > 0, noises);
+  check('the runner is the busiest, the heavy the slowest', noises.motor > noises.stomp, noises);
+  G.reset(); G.spawning(false); G.start(); G.place(0, 14, 0); G.addBot(-17, -17); G.clearSounds(); G.step(2);
+  check('a robot far away is not heard', !G.sounds().includes('step'), G.sounds());
+  G.reset(); G.spawning(false); G.start(); G.place(0, 14, 0); G.addBot(0, -2, true); G.clearSounds(); G.step(4);
+  check('the big one has a tread', G.sounds().includes('bossStep'), G.sounds());
+  G.reset(); G.spawning(false); G.start(); G.addBot(0, -2, 'runner'); G.pause(); G.clearSounds(); G.step(2);
+  check('and nothing is heard while paused', !G.sounds().length);
 
   // Jumping: Space, about 1.2 m, lands again; it no longer pauses.
   const peak = (seconds) => {
