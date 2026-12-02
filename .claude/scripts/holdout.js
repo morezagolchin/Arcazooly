@@ -1,4 +1,5 @@
-// Holdout: guns, magazines, reloading, shooting, robots and controls.
+// Holdout: guns, magazines, reloading, shooting, robots, the two maps, jumping, crouching,
+// sprinting, the knife and controls.
 //   .claude/scripts/shot.py holdout/index.html <out.png> --eval .claude/scripts/holdout.js
 // Exits 1 on a failure.
 (() => {
@@ -199,21 +200,24 @@
   // Plays a wave out, taking robots away as they appear. Says how many came and their health.
   const runWave = (n) => {
     G.reset(); G.spawning(true); G.start(); G.wave(n);
-    let came = 0, health = 0, fromOutside = true;
+    let came = 0, fromOutside = true;
+    const kinds = {}; // Each kind that came, with its health.
     for (let i = 0; i < 400 && G.read().nextWaveIn === 0; i++) {
       G.step(0.1);
       for (const b of G.read().bots) {
         came++;
-        health = b.health;
+        kinds[b.kind] = b.health;
         fromOutside = fromOutside && b.entering && outside(b);
       }
       G.clearRobots(); G.heal();
     }
-    return { came, health, fromOutside, cleared: G.read().nextWaveIn > 0 };
+    return { came, kinds, fromOutside, cleared: G.read().nextWaveIn > 0 };
   };
   const waves = [1, 2, 3, 4].map(runWave);
   check('more robots each wave', waves.map((w) => w.came).join() === '4,6,8,10', waves);
-  check('tougher each wave', waves.map((w) => w.health).join() === '100,108,116,124', waves);
+  check('wave 1 brings only normal robots', Object.keys(waves[0].kinds).join() === 'bot' && waves[0].kinds.bot === 100, waves[0]);
+  check('runners from wave 2, heavies from wave 3', !waves[1].kinds.heavy && Object.keys(waves[2].kinds).length + Object.keys(waves[3].kinds).length >= 4, waves);
+  check('health stays put through waves 1 to 4', waves.every((w) => Object.entries(w.kinds).every(([k, h]) => h === { bot: 100, runner: 60, heavy: 180 }[k])), waves);
   check('all come from outside the openings', waves.every((w) => w.fromOutside), waves);
   check('waves end when cleared', waves.every((w) => w.cleared), waves);
   G.step(4.1);
@@ -389,6 +393,269 @@
   check('menu switch unmutes', G.audio().sounds && speaker.getAttribute('aria-label') === 'Mute');
   G.pause();
   check('silent while paused', G.audio().wanted !== 'running', G.audio().wanted);
+
+  // The kinds of robot: runners are quicker with less health, heavies slower with more.
+  const kindsAt = (n) => {
+    G.reset(); G.spawning(true); G.start(); G.wave(n);
+    const found = {};
+    for (let i = 0; i < 400; i++) {
+      G.step(0.1);
+      for (const b of G.read().bots) if (!b.boss) found[b.kind] = b.health;
+      G.clearRobots(); G.heal();
+    }
+    return found;
+  };
+  const speeds = {};
+  G.reset(); G.spawning(false); G.start();
+  for (const kind of ['bot', 'runner', 'heavy']) {
+    G.addBot(0, -9, kind === 'bot' ? false : kind);
+    speeds[kind] = G.read().bots.find((b) => b.kind === kind);
+  }
+  check('runners are quicker, heavies slower', speeds.runner.speed > 1.9 * 1.15 && speeds.runner.speed < 1.9 * 1.5 && speeds.heavy.speed < 1.9 * 0.9 && speeds.heavy.speed > 1.9 * 0.65 && speeds.bot.speed > 1.9 * 0.89 && speeds.bot.speed < 1.9 * 1.11, speeds);
+  check('runners have less health, heavies more', speeds.runner.health === 60 && speeds.bot.health === 100 && speeds.heavy.health === 180, speeds);
+  const w5 = kindsAt(5), w6 = kindsAt(6), w10 = kindsAt(10), w11 = kindsAt(11);
+  check('wave 5 is still base health', w5.bot === 100 && (w5.heavy || 180) === 180 && (w5.runner || 60) === 60, w5);
+  check('health steps up after wave 5', w6.bot === 130 && w6.runner === 78 && w6.heavy === 234, w6);
+  check('and holds until wave 10', w10.bot === 130, w10);
+  check('and steps again after it', w11.bot === 160 && w11.heavy === 288, w11);
+  G.reset(); G.spawning(true); G.start(); G.wave(6);
+  check('the step-up is announced', /tougher/.test(document.getElementById('banner').textContent), document.getElementById('banner').textContent);
+  G.reset(); G.spawning(true); G.start(); G.wave(7);
+  check('and only then', !/tougher/.test(document.getElementById('banner').textContent));
+  const kindMix = {};
+  for (let n = 0; n < 3; n++) for (const k of Object.keys(kindsAt(8 + n))) kindMix[k] = 1;
+  check('all three kinds come later on', Object.keys(kindMix).sort().join() === 'bot,heavy,runner', kindMix);
+  G.reset(); G.spawning(false); G.start(); G.step(0.5); G.place(0, 14, 0); G.addBot(0, 12.5, 'runner'); G.addBot(4, 12.5, 'heavy');
+  G.select(0); G.trigger(true); G.trigger(false);
+  check('a headshot kills a runner, not a heavy', G.read().bots.length === 1 && G.read().bots[0].kind === 'heavy', G.read().bots);
+
+  // Walking backwards is slow; forwards, sideways, crouching and sprinting each have their own pace.
+  const pace = (down, keys = []) => {
+    fresh(); G.place(-12, -13, -Math.PI / 2); // Along an empty lane of the yard, facing east.
+    for (const k of keys) key(k);
+    const before = { x: G.read().x, z: G.read().z };
+    G.step(1);
+    for (const k of keys) key(k, 'keyup');
+    return Math.hypot(G.read().x - before.x, G.read().z - before.z);
+  };
+  const forwardPace = pace(0, ['KeyW']), backPace = pace(0, ['KeyS']), sidePace = pace(0, ['KeyD']);
+  check('forwards is 5.5 a second', Math.abs(forwardPace - 5.5) < 0.1, forwardPace);
+  check('backwards is slow', Math.abs(backPace - 1.65) < 0.1, backPace);
+  check('a robot can catch up with that', backPace < 1.9 * 0.9, backPace);
+  check('sideways is full speed', Math.abs(sidePace - 5.5) < 0.1, sidePace);
+  const sprintPace = pace(0, ['ShiftLeft', 'KeyW']), crouchPace = pace(0, ['ControlLeft', 'KeyW']);
+  check('sprinting is quicker', Math.abs(sprintPace - 5.5 * 1.55) < 0.2, sprintPace);
+  check('crouching is slower', Math.abs(crouchPace - 2.75) < 0.2, crouchPace);
+  check('sprinting backwards is no quicker', pace(0, ['ShiftLeft', 'KeyS']) < 2, pace(0, ['ShiftLeft', 'KeyS']));
+
+  // Jumping: Space, about 1.2 m, lands again; it no longer pauses.
+  const peak = (seconds) => {
+    let top = 0;
+    for (let n = 0; n < Math.round(seconds * 60); n++) { G.step(1 / 60); top = Math.max(top, G.read().y); }
+    return top;
+  };
+  fresh(); G.place(0, 14, 0);
+  tap('Space');
+  check('Space does not pause', G.read().state === 'running');
+  const top = peak(1);
+  check('a jump goes about 1.2 m up', top > 1.1 && top < 1.3, top);
+  check('and comes down', G.read().y === 0, G.read().y);
+  check('one jump a press', (() => { tap('Space'); G.step(0.1); const a = G.read().y; G.step(1); return a > 0.3 && G.read().y === 0; })());
+  G.clearSounds(); tap('Space'); G.step(0.05);
+  check('jumping is heard', heard('jump'));
+  G.step(1); check('landing is heard', heard('land'));
+  G.press('jump'); G.step(0.2);
+  check('the Jump button jumps', G.read().y > 0.5, G.read().y);
+  G.step(1);
+  // A press just before landing still jumps.
+  tap('Space'); G.step(0.62); tap('Space'); G.step(0.1); G.step(0.1);
+  check('a jump pressed just before landing works', G.read().y > 0.2, G.read().y);
+  G.step(1);
+
+  // The Depot: another map, picked on the start box and saved.
+  G.chooseMap('depot');
+  check('the Depot loads', G.read().map === 'depot' && G.read().state === 'ready' && GATES.length === 5 && HALF_X === 30 && HALF_Z === 16, G.read().map);
+  check('the choice is saved', localStorage.getItem('arcazooly:holdout:map') === 'depot');
+  check('it starts in the south hall', G.read().x === 0 && G.read().z === 10.5, G.read());
+  check('the picker shows it', [...document.querySelectorAll('[data-map]')].every((b) => b.getAttribute('aria-pressed') === String(b.dataset.map === 'depot')));
+  check('it is about half as big again, and not square', 60 * 32 / (36 * 36) > 1.4 && 60 * 32 / (36 * 36) < 1.6);
+  document.querySelector('[data-map="yard"]').click();
+  check('the picker switches back', G.read().map === 'yard' && localStorage.getItem('arcazooly:holdout:map') === 'yard');
+  G.chooseMap('depot');
+  fresh();
+  check('the shop is on its south wall', (() => { G.goTo(2); return G.read().station === 2 && Math.abs(G.read().z - 15) < 1e-9; })());
+  G.place(0, 10.5, 0);
+  // Walls keep the player in, openings or not.
+  G.place(28, 10, -Math.PI / 2); key('KeyW'); G.step(2); key('KeyW', 'keyup');
+  check('the east opening is closed to the player', Math.abs(G.read().x - 29.6) < 0.01, G.read().x);
+  G.place(0, -14, 0); key('KeyW'); G.step(2); key('KeyW', 'keyup');
+  check('so is the north one', Math.abs(G.read().z + 15.6) < 0.01, G.read().z);
+  check('shots pass an opening, not the wall beside it', rayWorld([29, 2.7, 10], [1, 0, 0]) > 100 && rayWorld([29, 2.7, 0], [1, 0, 0]) === 1);
+  // Robots walk in from outside any of the five openings, through the rooms, to the player.
+  G.reset(); G.spawning(true); G.start(); G.wave(2);
+  let outsideAll = true, came2 = 0;
+  for (let i = 0; i < 200; i++) {
+    G.step(0.1);
+    for (const b of G.read().bots) { came2++; outsideAll = outsideAll && b.entering && (Math.abs(b.x) > 30 || b.z < -16); }
+    G.clearRobots(); G.heal();
+  }
+  check('Depot robots come from outside its openings', came2 > 4 && outsideAll, came2);
+  const reached = [];
+  for (const [gate, [x, z]] of [[-1, [-29, -9]], [0, [0, -15]], [1, [29, -9]], [2, [29, 10]], [3, [-29, 10]]].map((e, i) => [i, e[1]])) {
+    G.reset(); G.spawning(false); G.place(0, 10.5); G.start(); G.addBot(x, z); G.step(120);
+    if (G.read().health === 100) reached.push(gate);
+  }
+  check('robots from every Depot opening reach the player', !reached.length, reached);
+
+  // Crouching: Ctrl or C, held. Slower, lower, steadier, and it fits under a vent.
+  fresh(); G.place(0, 10.5, 0);
+  const gapStanding = (() => { G.step(0.1); return G.read().crosshair; })();
+  key('ControlLeft'); G.step(0.5);
+  check('Ctrl crouches', G.read().crouching && Math.abs(G.read().eye - 1) < 0.01, G.read());
+  check('crouching tightens the crosshair', G.read().crosshair < gapStanding, [G.read().crosshair, gapStanding]);
+  key('ControlLeft', 'keyup'); G.step(0.5);
+  check('letting go stands again', !G.read().crouching && Math.abs(G.read().eye - 1.6) < 0.01, G.read());
+  key('KeyC'); G.step(0.3); check('C crouches too', G.read().crouching); key('KeyC', 'keyup'); G.step(0.3);
+  // Ctrl is down when W goes down: the browser tags it, and it still walks.
+  const ctrlKey = (code, type = 'keydown') => document.body.dispatchEvent(new KeyboardEvent(type, { code, ctrlKey: type === 'keydown', bubbles: true, cancelable: true }));
+  G.place(0, 10.5, 0); ctrlKey('ControlLeft'); ctrlKey('KeyW'); G.step(1); key('KeyW', 'keyup'); key('ControlLeft', 'keyup');
+  check('W pressed with Ctrl down still walks, crouching', G.read().crouching && Math.abs(G.read().z - (10.5 - 2.75)) < 0.2, G.read());
+  G.step(0.5);
+  // A crawl vent (in the wall at z = 2, x = 8): too low to stand under, easy to crawl through.
+  G.place(8, 3.6, 0); key('KeyW'); G.step(1.5); key('KeyW', 'keyup');
+  check('standing, the vent stops the player', G.read().z > 2.7, G.read().z);
+  G.place(8, 3.6, 0); key('ControlLeft'); G.step(0.4); key('KeyW'); G.step(2); key('KeyW', 'keyup');
+  check('crouching, the player crawls through', G.read().z < 1.5, G.read().z);
+  G.place(8, 3.6, 0); G.step(0.3); key('KeyW'); G.step(0.7); key('KeyW', 'keyup'); key('ControlLeft', 'keyup'); G.step(0.5);
+  check('and cannot stand up inside', G.read().crouching && Math.abs(G.read().z - 2) < 0.6, G.read());
+  key('KeyW'); G.step(2); key('KeyW', 'keyup'); G.step(0.5);
+  check('out the other side, the player stands', !G.read().crouching, G.read());
+  check('a crouching shot goes through a vent, a standing one does not', rayWorld([7.6, 1, 5], [0, 0, -1]) > 8 && rayWorld([7.6, 1.6, 5], [0, 0, -1]) < 3);
+  // Robots can't use it; one comes at a player in the vent from either mouth.
+  G.reset(); G.spawning(false); G.chooseMap('depot'); G.spawning(false); G.start(); G.place(8, 2, 0); key('ControlLeft'); G.step(0.4); G.addBot(0, -2);
+  G.step(60);
+  check('a player in a vent is still reached', G.read().health < 100, G.read().health);
+  key('ControlLeft', 'keyup');
+
+  // Steps and a pillar to climb, low walls to get over.
+  G.reset(); G.spawning(false); G.chooseMap('depot'); G.spawning(false); G.start(); G.step(0.3);
+  // Jumps at a ledge: hold the way, jump, let go once over it.
+  const hop = (code, hold) => { key(code); tap('Space'); G.step(hold); key(code, 'keyup'); G.step(1); };
+  G.place(-1.75, 8, 0); key('KeyW'); G.step(0.3); tap('Space'); G.step(0.3); key('KeyW', 'keyup'); G.step(1);
+  check('a jump gets onto a step (0.5)', Math.abs(G.read().y - 0.5) < 1e-9 && Math.abs(G.read().z - 5.5) < 0.9, G.read());
+  G.place(-1.75, 5.5, 0, 0, 0.5); hop('KeyD', 0.3);
+  check('and from it onto the pillar (1.0)', Math.abs(G.read().y - 1) < 1e-9 && Math.abs(G.read().x) < 0.9, G.read());
+  key('KeyD'); G.step(1); key('KeyD', 'keyup');
+  check('walking off drops to the floor', G.read().y === 0 && G.read().x > 0.9, G.read());
+  G.place(-1.75, 8, 0); key('KeyW'); G.step(1); key('KeyW', 'keyup');
+  check('a step is too high to just walk onto', G.read().y === 0 && G.read().z > 6.65, G.read());
+  // The corner perch: three steps, 0.5 apart.
+  G.place(-25, -12.6, 0); key('KeyW'); G.step(0.3); tap('Space'); G.step(0.3); key('KeyW', 'keyup'); G.step(1);
+  check('the perch steps start the climb', Math.abs(G.read().y - 0.5) < 1e-9, G.read());
+  G.place(-25, -14.9, 0, 0, 0.5); hop('KeyA', 0.33);
+  check('the second', Math.abs(G.read().y - 1) < 1e-9 && Math.abs(G.read().x + 26.8) < 0.9, G.read());
+  hop('KeyA', 0.33);
+  check('the third is the perch (1.5)', Math.abs(G.read().y - 1.5) < 1e-9 && G.read().x < -27.7, G.read());
+  check('and from there the eyes are 3.1 up', Math.abs(G.read().y + G.read().eye - 3.1) < 0.01);
+  // Over a low wall.
+  G.place(-6.5, 10.8, 0); key('KeyW'); G.step(2); key('KeyW', 'keyup');
+  check('a low wall stops the player walking', G.read().z > 9.2, G.read().z);
+  G.place(-6.5, 10.8, 0); key('KeyW'); G.step(0.25); tap('Space'); G.step(1.5); key('KeyW', 'keyup');
+  check('but not one who jumps', G.read().z < 8.2 && G.read().y === 0, G.read());
+  // Robots go round both; the one chasing a player on a step reaches them.
+  G.reset(); G.spawning(false); G.chooseMap('depot'); G.spawning(false); G.start(); G.place(-26.8, -14.9, 0, 0, 1); G.addBot(-20, -8); G.step(60);
+  check('a player on a step is reached', G.read().health < 100, G.read());
+  G.reset(); G.spawning(false); G.chooseMap('depot'); G.spawning(false); G.start(); G.place(0, 5.5, 0, 0, 1); G.addBot(-10, 12, true); G.step(120);
+  check('the boss reaches a player on the pillar', G.read().health < 100, G.read());
+  check('nothing hangs over the walls: a player cannot jump out', (() => {
+    G.reset(); G.spawning(false); G.chooseMap('yard'); G.spawning(false); G.start(); G.place(0, 17, 0); key('KeyS'); tap('Space'); G.step(2); key('KeyS', 'keyup');
+    return Math.abs(G.read().z - 17.6) < 0.01;
+  })());
+  G.chooseMap('yard');
+
+  // Sprinting: Shift while going forward. No shooting; standing still is not sprinting.
+  fresh(); G.place(0, 10, 0);
+  key('ShiftLeft'); G.step(0.2);
+  check('Shift alone is not a sprint', !G.read().sprinting);
+  const rounds0 = G.read().rounds[0];
+  G.trigger(true); G.trigger(false);
+  check('and can shoot', G.read().rounds[0] === rounds0 - 1, G.read().rounds);
+  G.step(0.5);
+  key('KeyW'); G.step(0.3);
+  check('Shift and forward sprint', G.read().sprinting);
+  check('the crosshair goes', document.body.classList.contains('sprinting'));
+  G.clearSounds(); G.trigger(true); G.trigger(false); G.step(0.3);
+  check('no shooting while sprinting', G.read().rounds[0] === rounds0 - 1 && !heard('pistol'), G.read().rounds);
+  G.select(1); G.step(0.5); G.trigger(true); G.step(0.5); G.trigger(false);
+  check('not even an automatic gun', G.read().rounds[1] === 30, G.read().rounds);
+  G.select(2); G.step(0.5); mouse('mousedown', 2);
+  check('and no scoping', !G.read().scoped);
+  mouse('mouseup', 2);
+  key('KeyW', 'keyup'); G.step(0.1);
+  check('stopping ends it, and shooting works again', !G.read().sprinting && (() => { G.select(0); G.step(0.5); G.trigger(true); G.trigger(false); return G.read().rounds[0] === rounds0 - 2; })(), G.read().rounds);
+  key('ShiftLeft', 'keyup');
+  G.place(0, 10, 0); key('ShiftLeft'); key('KeyW'); G.step(0.2);
+  key('ShiftLeft', 'keyup'); G.step(0.1);
+  check('letting go of Shift ends it', !G.read().sprinting);
+  G.trigger(true); G.trigger(false);
+  check('and the gun works', G.read().rounds[0] === rounds0 - 3, G.read().rounds);
+  key('KeyW', 'keyup');
+  // Touch: Sprint is a switch that Fire turns off.
+  G.place(0, 10, 0); G.step(0.5); G.press('sprint'); key('KeyW'); G.step(0.3);
+  check('the Sprint button sprints', G.read().sprinting && document.querySelector('[data-act="sprint"]').getAttribute('aria-pressed') === 'true');
+  finger(document.querySelector('[data-act="fire"]'), 'pointerdown', 7, 0, 0); finger(document.querySelector('[data-act="fire"]'), 'pointerup', 7, 0, 0);
+  check('Fire ends the switch and shoots', !G.read().sprinting && G.read().rounds[0] === rounds0 - 4, G.read());
+  key('KeyW', 'keyup');
+  G.press('crouch');
+  check('the Crouch button switches crouching', (G.step(0.3), G.read().crouching) && document.querySelector('[data-act="crouch"]').getAttribute('aria-pressed') === 'true');
+  G.press('crouch'); G.step(0.3);
+  check('and off', !G.read().crouching);
+  G.step(0.3);
+
+  // The knife: F, 50 damage, in front, close, nothing in between.
+  const knifeTest = (botAt, facing = 0, kind = false) => {
+    fresh(); G.place(0, 14, facing); G.addBot(botAt[0], botAt[1], kind);
+    G.clearSounds(); tap('KeyF');
+    return G.read().bots[0];
+  };
+  check('F slashes a robot in front', knifeTest([0, 12.4]).health === 50);
+  check('it is heard', (() => { knifeTest([0, 12.4]); const s = G.sounds(); return s.includes('knife') && s.includes('stab') && s.includes('hit'); })(), G.sounds());
+  check('and a miss is only a swish', (() => { knifeTest([0, 9]); const s = G.sounds(); return s.includes('knife') && !s.includes('stab'); })());
+  check('not one beyond reach', knifeTest([0, 11.2]).health === 100);
+  check('not one behind', knifeTest([0, 15.6]).health === 100);
+  check('not one off to the side', knifeTest([2, 14]).health === 100);
+  check('one a little off to the side', knifeTest([1.2, 12.6]).health === 50);
+  check('not through a wall', (() => { fresh(); G.place(-2, 10.1, 0); G.addBot(-2, 7.9); tap('KeyF'); return G.read().bots[0].health === 100; })());
+  check('the big one takes it too', knifeTest([0, 11.9], 0, 'heavy').health === 130, knifeTest([0, 11.9], 0, 'heavy'));
+  fresh(); G.place(0, 14, 0); G.addBot(0, 12.4); tap('KeyF'); tap('KeyF');
+  check('a second slash must wait', G.read().bots[0].health === 50);
+  G.step(0.6); tap('KeyF');
+  check('then it kills, with score and cash', G.read().bots.length === 0 && G.read().score === 10 && G.read().cash === 15, G.read());
+  fresh(); G.place(0, 14, 0); key('ShiftLeft'); key('KeyW'); G.step(0.3); G.addBot(0, 10); tap('KeyF');
+  check('the knife works while sprinting', G.read().sprinting && G.read().bots[0].health === 50, G.read());
+  key('ShiftLeft', 'keyup'); key('KeyW', 'keyup');
+  fresh(); G.reload(); G.step(0.2); tap('KeyF');
+  check('and while reloading, which carries on', G.read().reloading > 0 || G.read().rounds[0] === 12);
+  fresh(); G.place(0, 14, 0); tap('KeyF'); const before = G.read().rounds[0]; G.trigger(true); G.trigger(false);
+  check('no shooting mid-swing', G.read().rounds[0] === before);
+  G.step(0.4); G.trigger(true); G.trigger(false);
+  check('but soon after', G.read().rounds[0] === before - 1);
+  fresh(); G.press('knife');
+  check('the Knife button slashes', G.read().knifing);
+  fresh(); G.pause(); tap('KeyF');
+  check('no knife when paused', !G.read().knifing);
+
+  // Space and the old keys: Space jumps, P pauses and resumes.
+  fresh(); tap('KeyP');
+  check('P pauses', G.read().state === 'paused');
+  tap('KeyP');
+  check('P resumes', G.read().state === 'running');
+  G.reset(); tap('Space');
+  check('Space starts a game', G.read().state === 'running');
+
+  // The keys list tells it right.
+  const keysText = document.querySelector('.keys').textContent;
+  check('the menu lists the new keys', /Jump/.test(keysText) && /Crouch/.test(keysText) && /Sprint/.test(keysText) && /Knife/.test(keysText) && !/Space<\/kbd>, /.test(document.querySelector('.keys').innerHTML));
 
   window.__report = failed.length ? `FAIL ${failed.length}/${count}: ${failed.join('; ')}` : `PASS ${count} checks`;
   if (failed.length) throw new Error('holdout failed');

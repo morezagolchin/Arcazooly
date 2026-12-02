@@ -40,8 +40,7 @@ function gunAt(gun, level) {
 // The grenade: bought at the wall, thrown with G.
 const GRENADE = { price: 300, max: 2, fuse: 1.8, radius: 5, damage: 220, selfDamage: 40 };
 
-// The wall shop: where each stands along the south wall, `x` across. `gun` is an index into GUNS.
-const SHOP_Z = YARD;
+// The wall shop: where each stands along the south wall (SHOP_Z, from the map), `x` across. `gun` is an index into GUNS.
 const SHOP = [
   { gun: 0, x: -12 },
   { gun: 3, x: -6 },

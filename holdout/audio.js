@@ -38,6 +38,13 @@ const holdoutAudio = (() => {
       hiss('lowpass', 900, t, 0.7, 0.9, { attack: 0.005 });
       tone('triangle', 90, t, 0.6, 0.8, { slideTo: 28 });
     },
+    jump: ({ hiss }, t) => hiss('bandpass', 500, t, 0.12, 0.12, { attack: 0.03 }),
+    land: ({ tone }, t) => tone('sine', 100, t, 0.1, 0.3, { slideTo: 50 }),
+    knife: ({ hiss }, t) => hiss('bandpass', 3000, t, 0.14, 0.28, { attack: 0.04, q: 2 }),
+    stab: ({ tone, hiss }, t) => {
+      tone('square', 200, t, 0.08, 0.25, { slideTo: 80 });
+      hiss('lowpass', 1200, t, 0.08, 0.3);
+    },
     hit: ({ tone }, t) => tone('square', 1200, t + 0.03, 0.05, 0.12),
     kill: ({ tone, hiss }, t) => {
       tone('sawtooth', 420, t, 0.25, 0.2, { slideTo: 60 });
