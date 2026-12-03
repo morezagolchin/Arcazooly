@@ -1877,8 +1877,10 @@
     }
 
     // Mouse look needs the pointer locked to the view. Where that fails, dragging still looks.
-    function lockPointer() {
-      if (touchScreen.matches || document.pointerLockElement === canvas) return;
+    // A touch screen is the main pointer on some laptops (a Surface Pro) that also have a mouse, so
+    // only a real mouse event (fromMouse) captures there; starting or resuming leaves it to touch.
+    function lockPointer(fromMouse = false) {
+      if ((touchScreen.matches && !fromMouse) || document.pointerLockElement === canvas) return;
       try {
         canvas.requestPointerLock()?.catch(lockRefused);
       } catch {
@@ -2277,7 +2279,7 @@
       if (state !== 'running' || e.target !== canvas) return;
       e.preventDefault();
       const capturing = lockWorks && document.pointerLockElement !== canvas;
-      lockPointer();
+      lockPointer(true);
       if (capturing) return;
       if (e.button === 0) pullTrigger('mouse:0');
       else if (e.button === 2) {
