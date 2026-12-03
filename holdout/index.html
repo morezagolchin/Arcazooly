@@ -795,6 +795,8 @@
     const JUMP_SPEED = 7.2; // Up to about 1.2 m.
     const JUMP_BUFFER = 0.15; // A jump pressed this soon before landing still happens.
     const AIR_PACE = 0.75; // Of the speed on the ground, so a jump doesn't carry past a step.
+    const SECRET_CODE = 'immortal'; // Typed while playing: two swords, top speed, every hit kills.
+    const SWORD = { reach: 2.6, arc: 1.1, swing: 0.28, every: 0.32 }; // arc: radians to each side.
     const KNIFE = { damage: 50, reach: 1.9, arc: 0.8, swing: 0.3, every: 0.55 }; // arc: radians to each side.
     const MAX_HEALTH = 100;
     const REGEN_DELAY = 5; // Seconds without being hit before health comes back…
@@ -960,6 +962,10 @@
     let stepDistance = 0; // Ground covered since the last footstep sound.
     let stepFoot = 0; // Which foot lands next (the two sounds differ a little).
     let jumpBuffer = 0; // Seconds a jump press is still waiting for the ground.
+    let immortal = false; // The secret code is on: two swords instead of guns.
+    let swordFor = [0, 0]; // Seconds of each sword's swing left (left, right).
+    let swordWait = [0, 0]; // Seconds until each can swing again.
+    let nextSword = 0; // Which one the keyboard and touch buttons swing next.
     let knifeFor = 0; // Seconds of the swing left.
     let knifeWait = 0; // Seconds until the next one.
     let spawnIn = 0;
@@ -1108,6 +1114,17 @@
       return data;
     }
 
+    // A sword in the hand, pointing along -z, grip at the origin.
+    function swordMesh() {
+      const data = [];
+      addBox(data, -0.014, -0.04, -0.95, 0.014, 0.04, -0.08, hex('#bfe9ff'));
+      addBox(data, -0.01, -0.02, -1.02, 0.01, 0.02, -0.95, hex('#e8f7ff'));
+      addBox(data, -0.1, -0.025, -0.08, 0.1, 0.025, -0.04, hex('#e3b341'));
+      addBox(data, -0.02, -0.03, -0.04, 0.02, 0.03, 0.16, hex('#3b2f2a'));
+      addBox(data, -0.035, -0.04, 0.16, 0.035, 0.04, 0.2, hex('#e3b341'));
+      return data;
+    }
+
     function cubeMesh(color) {
       const data = [];
       addBox(data, -0.5, -0.5, -0.5, 0.5, 0.5, 0.5, color);
@@ -1144,6 +1161,7 @@
         heavy: upload(botMesh(PALETTE.heavy, PALETTE.heavy2)),
         boss: upload(botMesh(PALETTE.boss, PALETTE.boss2, true)),
         knife: upload(knifeMesh()),
+        sword: upload(swordMesh()),
         barrier: upload(barrierMesh()),
         eye: upload(eyeMesh()),
         leg: upload(legMesh()),
@@ -1191,6 +1209,9 @@
       drawing = reloading = recoil = flash = hitShown = 0;
       scopeTouch = crouchToggle = sprintToggle = false;
       sprintAmount = jumpBuffer = knifeFor = knifeWait = 0;
+      immortal = false; // The swords last for one run only.
+      swordFor = [0, 0];
+      swordWait = [0, 0];
       spawnIn = 0;
       wave = toSpawn = bannerFor = 0;
       nextWaveIn = FIRST_WAVE_IN;
@@ -1237,7 +1258,13 @@
 
     // Sprinting is holding the key (or the touch switch) while going forward on one's feet. Without
     // going anywhere, or crouched, it's only standing there.
-    const sprinting = () => state === 'running' && !!player && (held.sprint.size > 0 || sprintToggle) && !player.crouch && moveInput().forward > 0.2;
+    const sprinting = () => {
+      if (state !== 'running' || !player) return false;
+      const move = moveInput();
+      // The secret code keeps the player at a full run in every direction, crouched or not.
+      if (immortal) return Math.hypot(move.forward, move.side) > 0.2;
+      return (held.sprint.size > 0 || sprintToggle) && !player.crouch && move.forward > 0.2;
+    };
 
     const eyeAt = () => [player.x, player.y + player.eye, player.z];
     // How far a shot strays now: less for a crouching one.
@@ -1270,6 +1297,7 @@
 
     // One pull of the trigger, or the next round of an automatic one.
     function shoot() {
+      if (immortal) return;
       const gun = stats[current];
       if (cooldowns[current] > 0 || drawing > 0 || reloading || !rounds[current] || sprinting() || knifeFor > 0) return;
       const spread = spreadNow();
@@ -1554,12 +1582,12 @@
 
       let { forward, side } = moveInput();
       const sprint = sprinting();
-      if (forward < 0) forward *= BACK_PACE;
+      if (forward < 0 && !immortal) forward *= BACK_PACE;
       const length = Math.hypot(forward, side);
       if (length) {
         let speed = WALK_SPEED;
         if (scoped()) speed *= 0.4;
-        if (player.crouch) speed *= CROUCH_PACE;
+        if (player.crouch && !immortal) speed *= CROUCH_PACE;
         else if (sprint) speed *= SPRINT_PACE;
         if (player.air) speed *= AIR_PACE;
         const pace = (speed * dt) / Math.max(1, length);
@@ -1616,6 +1644,11 @@
 
     // A slash with the knife: whatever is in front, close and not behind something, takes damage.
     function knife() {
+      if (immortal) {
+        swordSwing(nextSword);
+        nextSword ^= 1;
+        return;
+      }
       if (state !== 'running' || knifeWait > 0) return;
       knifeWait = KNIFE.every;
       knifeFor = KNIFE.swing;
@@ -1643,6 +1676,38 @@
       render();
     }
 
+    // A slash with one sword (0 left, 1 right): every robot in front and close takes a killing blow.
+    function swordSwing(side) {
+      if (state !== 'running' || swordWait[side] > 0) return;
+      swordWait[side] = SWORD.every;
+      swordFor[side] = SWORD.swing;
+      scopeTouch = false;
+      holdoutAudio.play('knife');
+      const facing = [-Math.sin(player.yaw), -Math.cos(player.yaw)];
+      for (const bot of bots.slice()) {
+        if (bot.deadFor) continue;
+        const d = gap(bot, player);
+        const edge = d - bot.kind.radius;
+        const ahead = ((bot.x - player.x) * facing[0] + (bot.z - player.z) * facing[1]) / (d || 1);
+        if (edge > SWORD.reach || ahead < Math.cos(SWORD.arc)) continue;
+        if (!lineClear(player, bot) || (bot.gate && !throughGate(player, bot, bot.gate))) continue;
+        damage(bot, bot.health + 1, false);
+      }
+      updateHud();
+      render();
+    }
+
+    function toggleImmortal() {
+      immortal = !immortal;
+      swordFor = [0, 0];
+      swordWait = [0, 0];
+      held.fire.clear();
+      scopeTouch = false;
+      if (state === 'running') announce(immortal ? 'Immortal: two swords' : 'Swords away');
+      updateHud();
+      render();
+    }
+
     function update(dt) {
       clock += dt;
       walk(dt);
@@ -1653,6 +1718,8 @@
       drawing = tick(drawing);
       knifeFor = tick(knifeFor);
       knifeWait = tick(knifeWait);
+      swordFor = swordFor.map(tick);
+      swordWait = swordWait.map(tick);
       if (reloading) {
         reloading = tick(reloading);
         if (!reloading) {
@@ -1881,6 +1948,10 @@
 
     function pullTrigger(source) {
       if (state !== 'running') return;
+      if (immortal) {
+        knife();
+        return;
+      }
       held.fire.add(source);
       // On touch, Fire ends the sprint that Sprint switched on.
       if (source.startsWith('pad:')) sprintToggle = false;
@@ -2189,12 +2260,30 @@
       }
     }
 
+    // Both swords, one in each hand, each swinging across the view when it strikes.
+    function drawSwords() {
+      for (const side of [0, 1]) {
+        const k = side ? -1 : 1; // The right sword mirrors the left.
+        const p = swordFor[side] > 0 ? 1 - swordFor[side] / SWORD.swing : -1;
+        const out = p >= 0 ? Math.sin(p * Math.PI) : 0;
+        const bob = Math.sin(stride * 2.2 + side * Math.PI) * 0.012 * (1 + sprintAmount);
+        const x = k * (-0.32 + out * 0.55);
+        const y = -0.32 + bob + out * 0.12;
+        const z = -0.5 - out * 0.3;
+        drawMesh(meshes.sword, place(x, y, z, k * (0.1 + out * 0.8), 0.45 - out * 0.3 + sprintAmount * 0.2, k * (-0.25 - out * 0.5), 0.8));
+      }
+    }
+
     // The gun is drawn last, straight in front of the camera, over a cleared depth buffer
     // so it never sinks into walls.
     function drawGun(aspect) {
       gl.clear(gl.DEPTH_BUFFER_BIT);
       gl.uniformMatrix4fv(uniforms.uViewProj, false, perspective(viewFov((55 * Math.PI) / 180, aspect), aspect, 0.05, 10));
       gl.uniform3fv(uniforms.uEye, [0, 0, 0]);
+      if (immortal) {
+        drawSwords();
+        return;
+      }
       const gun = stats[current];
       const dip = reloading ? Math.sin((1 - reloading / gun.reload) * Math.PI) : 0;
       const drawn = drawing / DRAW_TIME;
@@ -2223,6 +2312,17 @@
     }
 
     // ── Input ──
+
+    // The secret code: typing it toggles the swords.
+    let typed = '';
+    addEventListener('keydown', (e) => {
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || typeof e.key !== 'string' || e.key.length !== 1) return;
+      typed = (typed + e.key.toLowerCase()).slice(-SECRET_CODE.length);
+      if (typed === SECRET_CODE) {
+        typed = '';
+        toggleImmortal();
+      }
+    });
 
     // Browsers only allow sound after the player does something.
     holdoutAudio.listen();
@@ -2303,6 +2403,12 @@
       const capturing = lockWorks && document.pointerLockElement !== canvas;
       lockPointer(true);
       if (capturing) return;
+      // With the swords, the left button swings the left one and the right button the right one.
+      if (immortal) {
+        if (e.button === 0) swordSwing(0);
+        else if (e.button === 2) swordSwing(1);
+        return;
+      }
       if (e.button === 0) pullTrigger('mouse:0');
       else if (e.button === 2) {
         held.scope.add('mouse:2');
@@ -2572,7 +2678,7 @@
       read: () => ({
         state, health, score, best, gun: stats[current].id, rounds: [...rounds], reloading, scoped: scoped(),
         x: player.x, y: player.y, z: player.z, yaw: player.yaw, pitch: player.pitch,
-        crouching: player.crouch, eye: player.eye, sprinting: sprinting(), knifing: knifeFor > 0, map: MAP.id,
+        crouching: player.crouch, eye: player.eye, sprinting: sprinting(), knifing: knifeFor > 0, immortal, swords: [swordFor[0] > 0, swordFor[1] > 0], map: MAP.id,
         wave, toSpawn, nextWaveIn,
         cash, levels: [...levels], reserve: [...reserve], grenades, nades: nades.length, upgrading, station: station ? SHOP.indexOf(station) : -1,
         crosshair: crosshairGap, note: shopNoteFor > 0 ? shopNote : '',

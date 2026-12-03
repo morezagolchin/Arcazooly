@@ -449,6 +449,61 @@
   check('crouching is slower', Math.abs(crouchPace - 2.75) < 0.2, crouchPace);
   check('sprinting backwards is no quicker', pace(0, ['ShiftLeft', 'KeyS']) < 2.6, pace(0, ['ShiftLeft', 'KeyS']));
 
+  // The secret code: two swords, a full run in every direction, and every hit kills.
+  const typeCode = (word) => { for (const ch of word) for (const type of ['keydown', 'keyup']) document.body.dispatchEvent(new KeyboardEvent(type, { key: ch, code: `Key${ch.toUpperCase()}`, bubbles: true, cancelable: true })); };
+  const click = (button) => { const c = document.getElementById('view'); c.dispatchEvent(new MouseEvent('mousedown', { button, bubbles: true, cancelable: true })); window.dispatchEvent(new MouseEvent('mouseup', { button, bubbles: true })); };
+  // The mouse is captured by the view, as in play, so a click acts at once instead of only capturing it.
+  Object.defineProperty(document, 'pointerLockElement', { get: () => document.getElementById('view'), configurable: true });
+  const swords = (on) => { if (G.read().immortal !== on) typeCode('immortal'); };
+  const freshSwords = () => { fresh(); swords(true); }; // A new game puts the swords away, so they are typed again.
+  fresh(); G.place(-12, -13, Math.PI / 2);
+  check('the swords are off at first', G.read().immortal === false);
+  typeCode('immorta');
+  check('a part of the code does nothing', G.read().immortal === false);
+  typeCode('l');
+  check('typing immortal turns the swords on', G.read().immortal === true);
+  const runPace = (keys, yaw = -Math.PI / 2) => { freshSwords(); G.place(-12, -13, yaw); const a = { x: G.read().x, z: G.read().z }; for (const k of keys) key(k); G.step(1); for (const k of keys) key(k, 'keyup'); return Math.hypot(G.read().x - a.x, G.read().z - a.z); };
+  const fwd = runPace(['KeyW']), back = runPace(['KeyS'], Math.PI / 2), side = runPace(['KeyD']), crouchRun = runPace(['ControlLeft', 'KeyW']);
+  check('forwards is a full run (8.5 m/s)', Math.abs(fwd - 5.5 * 1.55) < 0.3, fwd);
+  check('backwards is a full run too', Math.abs(back - 5.5 * 1.55) < 0.3, back);
+  check('and sideways', Math.abs(side - 5.5 * 1.55) < 0.3, side);
+  check('crouched it still runs', Math.abs(crouchRun - 5.5 * 1.55) < 0.3, crouchRun);
+  freshSwords(); G.place(-12, -13, Math.PI / 2); G.addBot(-25, -13, 'heavy');
+  const swordRounds = G.read().rounds[0];
+  tap('Digit1'); G.trigger(true); G.step(0.3); G.trigger(false);
+  check('guns do not fire', G.read().rounds[0] === swordRounds && G.read().bots.length === 1, G.read().rounds);
+  freshSwords(); G.place(-12, -13, Math.PI / 2); G.addBot(-13.5, -13, 'heavy');
+  click(0);
+  check('the left click swings the left sword', G.read().swords[0] === true && G.read().swords[1] === false, G.read().swords);
+  check('and one swing kills a heavy', G.read().bots.length === 0, G.read().bots);
+  G.step(0.5); G.addBot(-13.5, -13, 'heavy');
+  click(2);
+  check('the right click swings the right sword', G.read().swords[1] === true && G.read().swords[0] === false, G.read().swords);
+  check('and kills too', G.read().bots.length === 0);
+  freshSwords(); G.place(-12, -13, Math.PI / 2);
+  G.addBot(-13.5, -13, 'heavy'); G.addBot(-13.5, -14, false); G.addBot(-10, -13, false); G.addBot(-30, -13, false);
+  const total = G.read().bots.length;
+  click(0);
+  const survivors = G.read().bots;
+  check('one swing kills every robot in front and close', survivors.length === total - 2, [total, survivors.length]);
+  check('but not one behind or far away', survivors.some((b) => b.x > -11) && survivors.some((b) => b.x < -25), survivors.map((b) => b.x));
+  G.addBot(-13.5, -13, false); click(0);
+  check('a sword cannot swing again at once', G.read().bots.length === survivors.length + 1);
+  G.step(0.5);
+  click(0);
+  check('but it can after a moment', G.read().bots.length === survivors.length);
+  freshSwords(); G.place(-12, -13, Math.PI / 2); G.addBot(-14.6, -13, 'heavy');
+  tap('KeyF');
+  check('F swings a sword too', (G.read().swords[0] || G.read().swords[1]) && G.read().bots.length === 0, G.read().swords);
+  typeCode('immortal');
+  check('typing it again puts the swords away', G.read().immortal === false);
+  fresh(); G.place(-12, -13, Math.PI / 2);
+  G.trigger(true); G.trigger(false);
+  check('and the guns work again', G.read().rounds[0] < swordRounds);
+
+  swords(true); fresh();
+  check('a new game puts the swords away', G.read().immortal === false);
+
   // Backing away does not make a robot miss: it keeps up, and its swing lands.
   for (const [kind, touching] of [[false, 0.95], ['runner', 0.9], ['heavy', 1.05]]) {
     // The robot is right in front of the player (who faces west), and they back away east.
