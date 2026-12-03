@@ -10,7 +10,9 @@ snake/index.html    Snake
   audio.js          its sound effects, on engine/core/sound.js
 glider/index.html   Glider: a low-poly 3D flier, drawn with plain WebGL
   audio.js          its sound effects, on engine/core/sound.js
-sound-lab/          Sound Lab: a tool, not a game. Design a sound effect, hear it, copy it into a game's audio.js
+sound-lab/          Sound Lab: a tool, not a game. Design sound effects and write music loops, hear them, copy them into a game's audio.js
+  lab.js            the Effects view (layers, waveform, presets)
+  music.js          the Music view (step sequencer)
 backroad/           Backroad: a low-poly 3D time trial, split into several scripts
   index.html        the page, its rules and controls
   track.js          builds the road, scenery and ground from a track file
@@ -37,7 +39,7 @@ cameras and models stay in the game's own folder.
 | `engine/core/loop.js` | every game | `createLoop(tick, maxDt)`, `fixedSteps` |
 | `engine/core/page.js` | every game | the page's common elements, `showState`, `showMenu`, `showMessage`, `showScore` |
 | `engine/core/input.js` | every game | `bindKeys`, `bindButtons`, `bindPad`, `createHeld`, `watchAway` |
-| `engine/core/sound.js` | every game | `createAudio` (unlock, mixer, effects, looping music, mute, pause), recipes (`playRecipe`, `cleanRecipe`, `recipeSeconds`), `makeKit`, `bindSound`, `noteHz`, `loadSoundSettings`, `saveSoundSettings` |
+| `engine/core/sound.js` | every game | `createAudio` (unlock, mixer, effects, looping music, mute, pause), recipes (`playRecipe`, `cleanRecipe`, `recipeSeconds`), tunes (`cleanTune`, `playTune`, `tuneMusic`), `makeKit`, `bindSound`, `noteHz`, `loadSoundSettings`, `saveSoundSettings` |
 | `engine/core/game.css` | every game | the full-screen frame, messages, score chips, corner buttons and pause menu |
 | `engine/2d/canvas.js` | 2D games | `themeColors`, `fitGridCanvas`, `circle`, `roundRect` |
 | `engine/3d/math.js` | 3D games | vectors, matrices, `viewFov`, `tallness`, `place`, `hash` |
@@ -87,10 +89,18 @@ the player's first key press or tap. A game has a `<game>/audio.js` that calls `
 from `watchAway`, and `bindSound(<game>Audio, { storageKey: 'arcazooly:<game>:audio', button })` once (Backroad and Holdout have their own Music/Sounds menu switches and do this by hand), which wires the mute button
 (`#sound-toggle`, a `.stage-button.sound-toggle` next to the menu button), the `M` key and the remembered choice.
 
-Effects are **recipes**: plain data, a list of layers (tones and noise) with pitch, length, loudness and so on, held in the `sounds` table.
+Effects are **recipes**: plain data held in the `sounds` table. A recipe has up to 4 layers played together; each layer is one sound
+(8 waves: sine, triangle, square, saw, pulse, thin pulse, organ, reed; 6 noises; 10 percussion sounds) with a pitch (or a tune in
+semitones for noise and percussion), length, volume, and four optional effects: low-pass, high-pass, reverb and delay.
+`SOUND_LIST` in `engine/core/sound.js` names them all.
 Design one in **Sound Lab** (`sound-lab/index.html`, linked from the home page): build it from layers, play it, then press *Copy table entry*
 and paste it into the game's `sounds` table. A sound that needs code (an engine note that follows the car, a tune) stays a function
 `(kit, t, strength) => …` in the same table, or a `build` / `music` option; the kit has `tone`, `hiss`, `glide`, `recipe` and the raw Web Audio nodes.
+A game can also have **music**: a short looping tune written in Sound Lab's *Music* view (a step sequencer with note tracks and drum
+tracks), copied with *Copy music line* into `createAudio({ music: … })`. A tune is plain data (`bpm`, `bars`, and tracks of
+`[step, midi note, length]` notes or drum `hits` with an effect recipe); `createAudio` also still takes the older
+`{ barSeconds, bars, schedule }` form, which Backroad's code tune uses. Start it with `<game>Audio.startMusic()` after the first key press
+(`bindSound(..., { music: true })` switches it with the sound button).
 The module never calls `Math.random`, so a game's seeded random numbers are not changed by playing a sound.
 
 ## Adding a Backroad track

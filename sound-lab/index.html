@@ -251,6 +251,14 @@
       font-size: 0.95rem;
     }
 
+    .effects-title {
+      margin-top: 0.3rem;
+      color: var(--muted);
+      font-size: 0.82rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
     .layer-head .ui-button {
       padding: 0.2rem 0.6rem;
       font-size: 0.82rem;
@@ -304,6 +312,81 @@
       color: var(--link);
     }
 
+    .tabsbar {
+      padding: var(--inset);
+    }
+
+    .view {
+      display: flex;
+      flex-direction: column;
+      gap: var(--gap);
+    }
+
+    .view[hidden] {
+      display: none;
+    }
+
+    .track {
+      margin-top: 0.8rem;
+      padding: 0.7rem 0.8rem;
+      background: var(--control);
+      border: 1px solid var(--border);
+      border-radius: var(--inner-radius);
+    }
+
+    .track-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.4rem 0.6rem;
+      margin-bottom: 0.6rem;
+    }
+
+    .track-head strong {
+      flex: 1 1 6rem;
+      font-size: 0.95rem;
+    }
+
+    .track-head .ui-button {
+      padding: 0.2rem 0.6rem;
+      font-size: 0.82rem;
+    }
+
+    .track-head .ui-button[aria-pressed='true'] {
+      background: var(--accent);
+      color: var(--on-accent);
+    }
+
+    .grid-scroll {
+      overflow-x: auto;
+      padding-bottom: 0.3rem;
+    }
+
+    .grid-wrap {
+      position: relative;
+      width: max-content;
+    }
+
+    .grid-wrap canvas {
+      display: block;
+      background: var(--well);
+      box-shadow: var(--well-shadow);
+      border-radius: 6px;
+      touch-action: pan-x pan-y; /* A finger scrolls the grid; a mouse drag draws. */
+      cursor: pointer;
+    }
+
+    .playhead {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 0;
+      width: 2px;
+      background: var(--link);
+      pointer-events: none;
+      display: none;
+    }
+
     @media (max-width: 560px) {
       .field {
         grid-template-columns: minmax(0, 1fr) 5.5rem;
@@ -336,13 +419,21 @@
       <a class="ui-tab" href="../index.html">← All games</a>
       <h1 class="ui-tab" aria-current="page">Sound Lab</h1>
     </nav>
-    <span class="meta">Design a sound, then copy it into a game</span>
+    <span class="meta">Design sounds and music loops, then copy them into a game</span>
   </header>
 
   <main class="shell lab">
+    <div class="ui-box tabsbar">
+      <div class="ui-tabs" role="group" aria-label="What to make">
+        <button type="button" class="ui-tab" id="tab-fx" aria-pressed="true">Effects</button>
+        <button type="button" class="ui-tab" id="tab-music" aria-pressed="false">Music</button>
+      </div>
+    </div>
+
+    <div id="fx-view" class="view">
     <section class="panel ui-box" aria-labelledby="sound-title">
       <h2 id="sound-title" class="ui-label">Sound</h2>
-      <p class="hint">A sound is a stack of layers (tones and noise) played together. Press Play, change things, and listen. Sliders play the sound when you let go.</p>
+      <p class="hint">A sound is up to 4 layers played together. Each layer is one sound (8 waves, 6 noises or 10 percussion sounds) with its own pitch, length, volume and effects. Press Play, change things, and listen. Sliders play the sound when you let go.</p>
 
       <div class="bar">
         <input id="name" class="grow" type="text" maxlength="40" aria-label="Sound name" placeholder="name, e.g. coin" spellcheck="false" autocomplete="off" />
@@ -365,11 +456,10 @@
 
     <section class="panel ui-box" aria-labelledby="layers-title">
       <h2 id="layers-title" class="ui-label">Layers</h2>
-      <p class="hint">A tone is a pitch (or a run of notes); noise is a rush of air, shaped by a filter. Use "Play alone" to hear what one layer does.</p>
+      <p class="hint">Pick a sound for each layer. A wave has a pitch (type a list of notes to play them one after another); noise and percussion are tuned up or down in semitones. Low-pass, high-pass, reverb and delay shape just that layer. Use "Play alone" to hear one layer.</p>
       <div id="layers"></div>
       <div class="bar">
-        <button type="button" id="add-tone" class="ui-button">+ Tone</button>
-        <button type="button" id="add-noise" class="ui-button">+ Noise</button>
+        <button type="button" id="add-layer" class="ui-button">+ Add a layer</button>
       </div>
     </section>
 
@@ -392,6 +482,62 @@
       </div>
       <p id="status" class="status" role="status" aria-live="polite"></p>
     </section>
+    </div>
+
+    <div id="music-view" class="view" hidden>
+      <section class="panel ui-box" aria-labelledby="loop-title">
+        <h2 id="loop-title" class="ui-label">Loop</h2>
+        <p class="hint">Write a short tune that repeats. Tap a square in a grid to add a note (with a mouse, drag right to make it longer; on a touch screen, pick a length under New notes), tap a note to remove it. Press Play and keep editing: changes are heard as it loops.</p>
+
+        <div class="bar">
+          <input id="m-name" class="grow" type="text" maxlength="40" aria-label="Tune name" placeholder="name, e.g. menu-loop" spellcheck="false" autocomplete="off" />
+          <select id="m-presets" aria-label="Start from a preset"><option value="">Presets…</option></select>
+          <button type="button" id="m-random" class="ui-button">Random</button>
+          <button type="button" id="m-clear" class="ui-button">Start over</button>
+        </div>
+
+        <div class="bar">
+          <button type="button" id="m-play" class="ui-button primary">▶ Play</button>
+          <label class="inline">Speed <input id="m-bpm" type="range" min="40" max="240" step="1" value="110" /><output id="m-bpm-out" for="m-bpm">110 bpm</output></label>
+          <label class="inline">Volume <input id="m-volume" type="range" min="0" max="2" step="0.01" value="1" /><output id="m-volume-out" for="m-volume">1.00</output></label>
+        </div>
+
+        <div class="bar">
+          <label class="inline">Bars <select id="m-bars" aria-label="Bars in the loop"><option>1</option><option selected>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option></select></label>
+          <label class="inline">New notes <select id="m-notelen" aria-label="Length of a new note, in steps"><option value="1">1 step</option><option value="2">2 steps</option><option value="4">4 steps</option><option value="8">8 steps</option></select></label>
+          <label class="inline">Key <select id="m-key" aria-label="Key"></select></label>
+          <label class="inline">Scale <select id="m-scale" aria-label="Scale"></select></label>
+        </div>
+      </section>
+
+      <section class="panel ui-box" aria-labelledby="tracks-title">
+        <h2 id="tracks-title" class="ui-label">Tracks</h2>
+        <p class="hint">Each track is one voice. The rows of a note track are the notes of the scale, so every note you tap fits the key. A drum track plays a percussion sound on each beat you mark.</p>
+        <div id="tracks"></div>
+        <div class="bar">
+          <select id="m-add-voice" aria-label="Add a note track"><option value="">+ Note track…</option></select>
+          <select id="m-add-drum" aria-label="Add a drum track"><option value="">+ Drum track…</option></select>
+        </div>
+      </section>
+
+      <section class="panel ui-box" aria-labelledby="m-use-title">
+        <h2 id="m-use-title" class="ui-label">Use it in a game</h2>
+        <ol class="steps">
+          <li>Copy the music line and paste it into the game's <code>createAudio({ … })</code> call in its <code>audio.js</code> (or replace an existing <code>music</code> option).</li>
+          <li>Start it with <code>gameAudio.startMusic()</code> after the first key press, and let <code>bindSound(gameAudio, { storageKey, button, music: true })</code> switch it on and off with the sound button.</li>
+          <li>Paste a tune back here to change it: it is read as text.</li>
+        </ol>
+        <div class="bar">
+          <button type="button" id="m-copy-line" class="ui-button primary">Copy music line</button>
+          <button type="button" id="m-copy-tune" class="ui-button">Copy tune only</button>
+        </div>
+        <textarea id="m-code" spellcheck="false" aria-label="The tune as code. Edit or paste a tune here, then press Load from text."></textarea>
+        <div class="bar">
+          <button type="button" id="m-load" class="ui-button">Load from text</button>
+        </div>
+        <p id="m-status" class="status" role="status" aria-live="polite"></p>
+      </section>
+    </div>
   </main>
 
   <script src="../engine/core/sound.js"></script>
@@ -465,5 +611,6 @@
     // Its script is lab.js.
   </script>
   <script src="lab.js"></script>
+  <script src="music.js"></script>
 </body>
 </html>

@@ -497,6 +497,23 @@
   G.clearSounds(); tap('Space'); G.step(0.05);
   check('jumping is heard', heard('jump'));
   G.step(1); check('landing is heard', heard('land'));
+
+  // The player's footsteps: by distance walked, only on the ground and only when actually moving.
+  const stepsIn = (keys, seconds) => {
+    fresh(); G.place(-12, -13, -Math.PI / 2); G.clearSounds();
+    for (const k of keys) key(k);
+    G.step(seconds);
+    for (const k of keys) key(k, 'keyup');
+    return G.sounds().filter((n) => n.startsWith('footstep')).length;
+  };
+  const walked = stepsIn(['KeyW'], 2), sprinted = stepsIn(['ShiftLeft', 'KeyW'], 2), crouched = stepsIn(['ControlLeft', 'KeyW'], 2);
+  check('walking makes footsteps (5.5 m/s, one per 2.1 m: about 5 in 2 s)', walked >= 4 && walked <= 6, walked);
+  check('sprinting makes more of them', sprinted > walked, [sprinted, walked]);
+  check('crouching makes fewer', crouched < walked, [crouched, walked]);
+  check('standing still makes none', stepsIn([], 2) === 0);
+  fresh(); G.place(0, 14, 0); tap('Space'); G.clearSounds(); G.step(0.3);
+  check('no footsteps in the air', G.sounds().filter((n) => n.startsWith('footstep')).length === 0);
+  check('the two feet sound different', (() => { fresh(); G.place(-12, -13, -Math.PI / 2); G.clearSounds(); key('KeyW'); G.step(2); key('KeyW', 'keyup'); const s = G.sounds().filter((n) => n.startsWith('footstep')); return s.includes('footstepA') && s.includes('footstepB'); })());
   G.press('jump'); G.step(0.2);
   check('the Jump button jumps', G.read().y > 0.5, G.read().y);
   G.step(1);

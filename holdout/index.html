@@ -788,6 +788,7 @@
     const WALK_SPEED = 5.5;
     const SPRINT_PACE = 1.55; // Of the walking speed; the others are slower.
     const CROUCH_PACE = 0.5;
+    const STEP_GAP = 2.1; // Ground covered between one footstep sound and the next.
     const BACK_PACE = 0.45; // Backwards, slower than any other way.
     const CROUCH_SPREAD = 0.6; // A crouching shot strays this much as one standing.
     const GRAVITY = 22;
@@ -956,6 +957,8 @@
     let crouchToggle = false; // The touch buttons switch crouching and sprinting on and off.
     let sprintToggle = false;
     let sprintAmount = 0; // 0 to 1, easing in and out of a sprint, for the view.
+    let stepDistance = 0; // Ground covered since the last footstep sound.
+    let stepFoot = 0; // Which foot lands next (the two sounds differ a little).
     let jumpBuffer = 0; // Seconds a jump press is still waiting for the ground.
     let knifeFor = 0; // Seconds of the swing left.
     let knifeWait = 0; // Seconds until the next one.
@@ -1563,8 +1566,19 @@
         const sin = Math.sin(player.yaw), cos = Math.cos(player.yaw);
         player.x += (-sin * forward + cos * side) * pace;
         player.z += (-cos * forward - sin * side) * pace;
+        const fromX = player.x - (-sin * forward + cos * side) * pace;
+        const fromZ = player.z - (-cos * forward - sin * side) * pace;
         collide(player, PLAYER_RADIUS, player.y, player.y + body);
         stride += length * pace;
+        // Footsteps by distance walked (so sprinting is quicker), on the ground only: not against a wall.
+        if (player.air) stepDistance = 0;
+        else {
+          stepDistance += Math.hypot(player.x - fromX, player.z - fromZ);
+          if (stepDistance >= STEP_GAP) {
+            stepDistance -= STEP_GAP;
+            holdoutAudio.play(stepFoot++ % 2 ? 'footstepB' : 'footstepA', player.crouch ? 0.3 : sprint ? 1 : 0.65);
+          }
+        }
       }
       sprintAmount += ((sprint ? 1 : 0) - sprintAmount) * Math.min(1, dt * 8);
 

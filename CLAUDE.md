@@ -11,7 +11,7 @@ engine/                 shared mini engine: core/ (all games, including sound.js
 snake/index.html        Snake (Canvas 2D), the reference page skeleton
 glider/index.html       Glider (low-poly 3D in plain WebGL)
 holdout/                Holdout (first person shooter)
-sound-lab/              Sound Lab: a tool for designing sound effects as recipes (not a game: no home card or best score)
+sound-lab/              Sound Lab: a tool for designing sound effects as recipes and writing music loops (not a game: no home card or best score)
 .claude/agents/         the subagents below
 .claude/scripts/        static checks, screenshots and regression runs (see Checks)
 .claude/plans/          plan files for features (not committed)
@@ -58,13 +58,15 @@ sound-lab/              Sound Lab: a tool for designing sound effects as recipes
 .claude/scripts/shot.py snake/index.html /tmp/c.png --eval .claude/scripts/controls.js  # controls and loop
 .claude/scripts/shot.py backroad/index.html /tmp/a.png --eval .claude/scripts/audio.js   # Backroad sound requests
 .claude/scripts/shot.py snake/index.html /tmp/s.png --eval .claude/scripts/sound.js    # sound module: recipes, mute, M key (every game page and sound-lab)
+.claude/scripts/shot.py sound-lab/index.html /tmp/m.png --eval .claude/scripts/lab-music.js  # Sound Lab sequencer
+.claude/scripts/shot.py sound-lab/index.html /tmp/r.png --eval .claude/scripts/sounds-render.js  # renders every sound offline: not silent, effects work
 .claude/scripts/refs.py save                               # reference screenshots, before a refactor
 .claude/scripts/refs.py compare                            # after it: fails on any changed pixel
 ```
 
 Run `laps.js` after any change under `backroad/`, and `walls.js` after a change to its
 `track.js`, `car.js` or a track file. Run `flight.js` after any change to Glider, `holdout.js` after any change to Holdout (and `holdout-maps.js` after one to `world.js`), and `controls.js`
-on Snake, Glider or Backroad after changing its input or loop, and `audio.js` after changing sound. Run `sound.js` on every game page and on `sound-lab/index.html` after any change to `engine/core/sound.js`, a game's `audio.js` or the Lab. Backroad's `audio.js` records what is asked of Web Audio, so a recipe that sounds the same must leave its hash unchanged. After a change under `engine/`, run all of these on
+on Snake, Glider or Backroad after changing its input or loop, and `audio.js` after changing sound. Run `sound.js` on every game page and on `sound-lab/index.html` after any change to `engine/core/sound.js`, a game's `audio.js` or the Lab (`lab-music.js` too after a change to `sound-lab/music.js`, and `sounds-render.js` after a change to how sounds or effects are built). Backroad's `audio.js` records what is asked of Web Audio, so a recipe that sounds the same must leave its hash unchanged. After a change under `engine/`, run all of these on
 every game. For a change that should not alter how anything looks, run `refs.py save` before it and
 `refs.py compare` after. When a test script will be useful again, save it in `.claude/scripts/`
 instead of leaving it in a temporary folder.

@@ -4,47 +4,42 @@
 
 (() => {
   const STORAGE_KEY = 'arcazooly:sound-lab:draft';
-  const MAX_LAYERS = 16;
   const GAMES = ['snake', 'glider', 'backroad', 'holdout'];
 
   // ── Layers as the editor holds them ──
   // Every field is always there (an optional one is 0 when off); a recipe only keeps what is used.
 
-  const newLayer = (kind) => ({
-    kind, wave: 'square', filter: 'bandpass', freq: kind === 'tone' ? 440 : 1200, slideTo: 0, sweepTo: 0, sweepTime: 0.2,
-    notes: '', step: 0.1, lastLength: 0, q: 1, at: 0, length: 0.2, peak: 0.3, attack: 0.005,
-    shape: 'decay', release: 0.1, tremRate: 30, tremDepth: 0, byStrength: false,
+  const WAVES = SOUND_WAVES;
+  const isWave = (l) => WAVES.includes(l.sound);
+  const lengthOf = (id) => SOUND_LIST.find((s) => s.id === id).length;
+
+  const newLayer = (sound = 'square') => ({
+    sound, pitch: 440, slide: 0, tune: 0, notes: '', step: 0.1, at: 0, length: lengthOf(sound), volume: 0.3,
+    attack: 0.005, sustain: false, byStrength: false, lowpass: 0, highpass: 0, reverb: 0, delay: 0,
   });
 
   // A slider per number. log: spread by ratio; off: its lowest position means "not used" (0).
   const FIELDS = [
-    { key: 'freq', label: 'Pitch (Hz)', min: 20, max: 12000, log: true, when: (l) => !(l.kind === 'tone' && l.notes.trim()) },
-    { key: 'slideTo', label: 'Slide to (Hz)', min: 20, max: 12000, log: true, off: true, kind: 'tone' },
-    { key: 'sweepTo', label: 'Sweep to (Hz)', min: 20, max: 12000, log: true, off: true, kind: 'noise' },
-    { key: 'sweepTime', label: 'Sweep time (s)', min: 0.01, max: 2, kind: 'noise', when: (l) => l.sweepTo > 0 },
-    { key: 'q', label: 'Narrowness (Q)', min: 0.1, max: 30, log: true, kind: 'noise' },
-    { key: 'step', label: 'Note gap (s)', min: 0.01, max: 0.5, kind: 'tone', when: (l) => l.notes.trim() },
-    { key: 'lastLength', label: 'Last note (s)', min: 0.01, max: 2, off: true, kind: 'tone', when: (l) => l.notes.trim() },
+    { key: 'pitch', label: 'Pitch (Hz)', min: 20, max: 12000, log: true, when: (l) => isWave(l) && !l.notes.trim() },
+    { key: 'slide', label: 'Glide to (Hz)', min: 20, max: 12000, log: true, off: true, when: (l) => isWave(l) && !l.notes.trim() },
+    { key: 'tune', label: 'Tune (semitones)', min: -24, max: 24, step: 1, when: (l) => !isWave(l) },
+    { key: 'step', label: 'Note gap (s)', min: 0.01, max: 0.5, when: (l) => isWave(l) && l.notes.trim() },
     { key: 'at', label: 'Starts at (s)', min: 0, max: 2 },
     { key: 'length', label: 'Length (s)', min: 0.01, max: 2 },
-    { key: 'peak', label: 'Loudness', min: 0, max: 1.5 },
-    { key: 'attack', label: 'Fade in (s)', min: 0.001, max: 0.5, log: true },
-    { key: 'release', label: 'Fade out (s)', min: 0.01, max: 1, when: (l) => l.shape === 'hold' },
-    { key: 'tremDepth', label: 'Flutter depth', min: 0, max: 1, off: true },
-    { key: 'tremRate', label: 'Flutter (per s)', min: 1, max: 150, log: true, when: (l) => l.tremDepth > 0 },
+    { key: 'volume', label: 'Volume', min: 0, max: 1.5 },
+    { key: 'lowpass', label: 'Low-pass (Hz)', min: 40, max: 18000, log: true, off: true, effect: true },
+    { key: 'highpass', label: 'High-pass (Hz)', min: 20, max: 12000, log: true, off: true, effect: true },
+    { key: 'reverb', label: 'Reverb', min: 0, max: 1, off: true, effect: true },
+    { key: 'delay', label: 'Delay', min: 0, max: 1, off: true, effect: true },
   ];
 
   // The editor's layer from a recipe's (cleaned) layer.
   function fromLayer(raw) {
-    const l = newLayer(raw.kind);
-    for (const key of ['wave', 'filter', 'freq', 'slideTo', 'sweepTo', 'sweepTime', 'step', 'lastLength', 'q', 'at', 'length', 'peak', 'attack', 'shape', 'release', 'byStrength']) {
+    const l = newLayer(raw.sound);
+    for (const key of ['pitch', 'slide', 'tune', 'step', 'at', 'length', 'volume', 'attack', 'sustain', 'byStrength', 'lowpass', 'highpass', 'reverb', 'delay']) {
       if (raw[key] !== undefined) l[key] = raw[key];
     }
     if (raw.notes) l.notes = raw.notes.join(', ');
-    if (raw.tremolo) {
-      l.tremRate = raw.tremolo.rate;
-      l.tremDepth = raw.tremolo.depth;
-    }
     return l;
   }
 
@@ -53,36 +48,25 @@
 
   // The recipe's layer from the editor's: only the fields that matter.
   function toLayer(l) {
-    const r = { kind: l.kind };
-    if (l.kind === 'tone') {
-      r.wave = l.wave;
+    const r = { sound: l.sound };
+    if (isWave(l)) {
       const notes = parseNotes(l.notes);
       if (notes.length) {
-        r.notes = notes.map(round);
+        r.notes = notes.slice(0, 16).map(round); // The module plays at most 16.
         r.step = round(l.step);
-        if (l.lastLength) r.lastLength = round(l.lastLength);
       } else {
-        r.freq = round(l.freq);
+        r.pitch = round(l.pitch);
+        if (l.slide) r.slide = round(l.slide);
       }
-      if (l.slideTo) r.slideTo = round(l.slideTo);
-    } else {
-      r.filter = l.filter;
-      r.freq = round(l.freq);
-      if (l.sweepTo) {
-        r.sweepTo = round(l.sweepTo);
-        r.sweepTime = round(l.sweepTime);
-      }
+    } else if (l.tune) {
+      r.tune = round(l.tune);
     }
     if (l.at) r.at = round(l.at);
     r.length = round(l.length);
-    r.peak = round(l.peak);
+    r.volume = round(l.volume);
     if (l.attack !== 0.005) r.attack = round(l.attack);
-    if (l.kind === 'noise' && l.q !== 1) r.q = round(l.q);
-    if (l.shape === 'hold') {
-      r.shape = 'hold';
-      r.release = round(l.release);
-    }
-    if (l.tremDepth > 0) r.tremolo = { rate: round(l.tremRate), depth: round(l.tremDepth) };
+    if (l.sustain) r.sustain = true;
+    for (const key of ['lowpass', 'highpass', 'reverb', 'delay']) if (l[key]) r[key] = round(l[key]);
     if (l.byStrength) r.byStrength = true;
     return r;
   }
@@ -107,74 +91,84 @@
   // ── Presets, randomising ──
 
   const PRESETS = {
-    'Laser': { layers: [{ kind: 'tone', wave: 'sawtooth', freq: 1800, slideTo: 200, length: 0.22, peak: 0.25 }] },
-    'Coin': { layers: [{ kind: 'tone', wave: 'square', notes: [988, 1319], step: 0.07, length: 0.14, peak: 0.18 }] },
-    'Jump': { layers: [{ kind: 'tone', wave: 'square', freq: 250, slideTo: 700, length: 0.18, peak: 0.2 }] },
+    'Laser': { layers: [{ sound: 'sawtooth', pitch: 1800, slide: 200, length: 0.22, volume: 0.25, delay: 0.25 }] },
+    'Coin': { layers: [{ sound: 'square', notes: [988, 1319], step: 0.07, length: 0.14, volume: 0.18 }] },
+    'Jump': { layers: [{ sound: 'pulse', pitch: 250, slide: 700, length: 0.18, volume: 0.22 }] },
     'Hit': { layers: [
-      { kind: 'tone', wave: 'square', freq: 220, slideTo: 60, length: 0.1, peak: 0.3 },
-      { kind: 'noise', filter: 'lowpass', freq: 1500, length: 0.1, peak: 0.4 },
+      { sound: 'square', pitch: 220, slide: 60, length: 0.1, volume: 0.3 },
+      { sound: 'white', length: 0.1, volume: 0.4, lowpass: 1500 },
     ] },
     'Explosion': { layers: [
-      { kind: 'noise', filter: 'lowpass', freq: 900, length: 0.7, peak: 0.9, attack: 0.005 },
-      { kind: 'tone', wave: 'triangle', freq: 90, slideTo: 28, length: 0.6, peak: 0.8 },
+      { sound: 'white', length: 0.7, volume: 0.9, lowpass: 900, reverb: 0.3 },
+      { sound: 'triangle', pitch: 90, slide: 28, length: 0.6, volume: 0.8 },
     ] },
-    'Power-up': { layers: [{ kind: 'tone', wave: 'triangle', notes: [523, 659, 784, 1047], step: 0.08, length: 0.16, lastLength: 0.3, peak: 0.3 }] },
+    'Power-up': { layers: [{ sound: 'triangle', notes: [523, 659, 784, 1047], step: 0.08, length: 0.16, volume: 0.3, reverb: 0.25 }] },
     'Electric motor': { gain: 0.1, layers: [
-      { kind: 'tone', wave: 'sawtooth', freq: 120, slideTo: 128, length: 0.7, peak: 0.375, attack: 0.1, shape: 'hold', release: 0.15, tremolo: { rate: 70, depth: 0.8 } },
-      { kind: 'tone', wave: 'triangle', freq: 240, slideTo: 256, length: 0.7, peak: 0.2625, attack: 0.1, shape: 'hold', release: 0.15 },
-      { kind: 'tone', wave: 'sine', freq: 2400, slideTo: 2480, length: 0.7, peak: 0.0375, attack: 0.1, shape: 'hold', release: 0.15 },
-      { kind: 'noise', filter: 'highpass', freq: 5000, length: 0.7, peak: 0.2, attack: 0.1, shape: 'hold', release: 0.15 },
+      { sound: 'thin', pitch: 80, slide: 86, length: 0.7, volume: 0.35, attack: 0.1, sustain: true },
+      { sound: 'organ', pitch: 240, slide: 256, length: 0.7, volume: 0.22, attack: 0.1, sustain: true },
+      { sound: 'sine', pitch: 2400, slide: 2480, length: 0.7, volume: 0.04, attack: 0.1, sustain: true },
+      { sound: 'steam', length: 0.7, volume: 0.2, attack: 0.1, sustain: true },
     ] },
-    'Click': { layers: [{ kind: 'noise', filter: 'bandpass', freq: 2400, length: 0.04, peak: 0.5, attack: 0.002, q: 3 }] },
-    'Whoosh': { layers: [{ kind: 'noise', filter: 'bandpass', freq: 300, sweepTo: 1500, sweepTime: 0.4, length: 0.45, peak: 1, attack: 0.15 }] },
-    'Game over': { layers: [{ kind: 'tone', wave: 'triangle', notes: [392, 311, 233], step: 0.22, length: 0.35, peak: 0.35 }] },
+    'Whoosh': { layers: [{ sound: 'wind', length: 0.45, volume: 1, attack: 0.15 }] },
+    'Game over': { layers: [{ sound: 'triangle', notes: [392, 311, 233], step: 0.22, length: 0.35, volume: 0.35, reverb: 0.3 }] },
+    'Drip in a cave': { layers: [{ sound: 'sine', pitch: 1500, slide: 800, length: 0.08, volume: 0.35, delay: 0.5, reverb: 0.5 }] },
+    'Radio static': { layers: [{ sound: 'static', length: 0.6, volume: 0.35, lowpass: 6000 }] },
+    'Kick': { layers: [{ sound: 'kick', length: 0.2, volume: 0.85 }] },
+    'Snare': { layers: [{ sound: 'snare', length: 0.15, volume: 0.6, reverb: 0.15 }] },
+    'Cowbell': { layers: [{ sound: 'cowbell', length: 0.25, volume: 0.5 }] },
+    'Crash': { layers: [{ sound: 'crash', length: 0.9, volume: 0.6 }] },
   };
 
   const rand = (a, b) => a + Math.random() * (b - a);
   const logRand = (a, b) => a * (b / a) ** Math.random();
   const pick = (list) => list[Math.floor(Math.random() * list.length)];
-  const PENTATONIC = [0, 2, 4, 7, 9, 12, 14, 16];
+  const PERCUSSION = SOUND_LIST.filter((s) => s.group === 'Percussion');
+  const NOISES = SOUND_LIST.filter((s) => s.group === 'Noise');
 
-  // A fresh sound from one of a few shapes of sound, with random numbers.
+  // A fresh sound from one of a few shapes of sound, with random numbers and sometimes an effect.
   function randomRecipe() {
-    const kind = pick(['blip', 'laser', 'boom', 'chime', 'whirr', 'zap']);
-    const wave = () => pick(['square', 'sawtooth', 'triangle']);
+    const kind = pick(['blip', 'laser', 'boom', 'chime', 'whirr', 'zap', 'hit']);
+    const wave = () => pick(WAVES);
+    let layers;
     if (kind === 'blip') {
       const f = logRand(300, 1400);
-      return { layers: [{ kind: 'tone', wave: wave(), freq: f, slideTo: f * rand(0.6, 1.8), length: rand(0.06, 0.2), peak: 0.25 }] };
-    }
-    if (kind === 'laser') {
-      return { layers: [{ kind: 'tone', wave: wave(), freq: logRand(900, 2800), slideTo: logRand(80, 400), length: rand(0.1, 0.35), peak: 0.25 }] };
-    }
-    if (kind === 'boom') {
-      return { layers: [
-        { kind: 'noise', filter: 'lowpass', freq: logRand(400, 1600), length: rand(0.3, 0.9), peak: 0.8, attack: 0.004 },
-        { kind: 'tone', wave: 'triangle', freq: rand(60, 140), slideTo: rand(24, 40), length: rand(0.3, 0.7), peak: 0.7 },
-      ] };
-    }
-    if (kind === 'chime') {
+      layers = [{ sound: wave(), pitch: f, slide: f * rand(0.6, 1.8), length: rand(0.06, 0.2), volume: 0.25 }];
+    } else if (kind === 'laser') {
+      layers = [{ sound: wave(), pitch: logRand(900, 2800), slide: logRand(80, 400), length: rand(0.1, 0.35), volume: 0.25 }];
+    } else if (kind === 'boom') {
+      layers = [
+        { sound: pick(['white', 'brown', 'pink']), length: rand(0.3, 0.9), volume: 0.8, lowpass: logRand(400, 1600) },
+        { sound: pick(['sine', 'triangle', 'kick']), pitch: rand(60, 140), slide: rand(24, 40), tune: rand(-8, 0), length: rand(0.3, 0.7), volume: 0.7 },
+      ];
+    } else if (kind === 'chime') {
       const base = rand(60, 76);
-      const notes = Array.from({ length: Math.floor(rand(2, 5)) }, () => 440 * 2 ** ((base + pick(PENTATONIC) - 69) / 12));
-      return { layers: [{ kind: 'tone', wave: pick(['triangle', 'square']), notes, step: rand(0.06, 0.14), length: 0.18, lastLength: 0.3, peak: 0.25 }] };
+      const notes = Array.from({ length: Math.floor(rand(2, 5)) }, () => 440 * 2 ** ((base + pick([0, 2, 4, 7, 9, 12, 14, 16]) - 69) / 12));
+      layers = [{ sound: pick(['triangle', 'sine', 'organ', 'pulse']), notes, step: rand(0.06, 0.14), length: 0.2, volume: 0.25 }];
+    } else if (kind === 'whirr') {
+      const f = logRand(60, 240);
+      layers = [
+        { sound: pick(['thin', 'sawtooth', 'reed']), pitch: f, slide: f * rand(0.9, 1.4), length: 0.7, volume: 0.3, attack: 0.1, sustain: true },
+        { sound: pick(['steam', 'wind', 'static']), length: 0.7, volume: 0.15, attack: 0.1, sustain: true },
+      ];
+    } else if (kind === 'zap') {
+      layers = [{ sound: pick(NOISES).id, tune: Math.round(rand(-6, 12)), length: rand(0.15, 0.5), volume: 0.5, highpass: logRand(300, 3000) }];
+    } else {
+      layers = [{ sound: pick(PERCUSSION).id, tune: Math.round(rand(-6, 6)), length: 0.2, volume: 0.6 }];
     }
-    if (kind === 'whirr') {
-      const f = logRand(80, 240);
-      return { gain: 0.3, layers: [
-        { kind: 'tone', wave: 'sawtooth', freq: f, slideTo: f * rand(0.9, 1.4), length: rand(0.5, 0.9), peak: 0.6, attack: 0.1, shape: 'hold', release: 0.15, tremolo: { rate: rand(20, 90), depth: rand(0.4, 0.9) } },
-        { kind: 'tone', wave: 'sine', freq: f * rand(8, 20), length: 0.7, peak: 0.05, attack: 0.1, shape: 'hold', release: 0.15 },
-      ] };
-    }
-    const f = logRand(300, 3000);
-    return { layers: [{ kind: 'noise', filter: 'bandpass', freq: f, sweepTo: f * rand(0.2, 5), sweepTime: rand(0.1, 0.4), length: rand(0.15, 0.5), peak: 0.6, attack: rand(0.01, 0.1), q: rand(1, 6) }] };
+    const last = layers[layers.length - 1];
+    if (Math.random() < 0.35) last.reverb = rand(0.15, 0.6);
+    if (Math.random() < 0.25) last.delay = rand(0.2, 0.5);
+    if (Math.random() < 0.2) last.lowpass = logRand(800, 5000);
+    return { layers };
   }
 
   // Nudges every number a little, to explore around a sound that is nearly right.
   function mutate() {
     for (const l of state.layers) {
-      for (const key of ['freq', 'slideTo', 'sweepTo', 'length', 'peak', 'q', 'tremRate']) {
+      for (const key of ['pitch', 'slide', 'length', 'volume', 'lowpass', 'highpass', 'reverb', 'delay']) {
         if (l[key]) l[key] *= rand(0.85, 1.15);
       }
-      if (l.tremDepth) l.tremDepth = Math.min(1, l.tremDepth * rand(0.85, 1.15));
+      if (!isWave(l) && l.tune) l.tune = Math.round(l.tune + rand(-1.5, 1.5));
       l.notes = parseNotes(l.notes).map((f) => round(f * rand(0.97, 1.03))).join(', ');
       clampLayer(l);
     }
@@ -186,7 +180,6 @@
       if (f.off && !l[f.key]) continue;
       l[f.key] = Math.max(f.min, Math.min(f.max, l[f.key]));
     }
-    l.peak = Math.max(0, Math.min(1.5, l.peak));
   }
 
   // ── Showing the recipe as code, and reading it back ──
@@ -211,11 +204,11 @@
   const tableEntry = () => `${keyText(soundName())}: ${recipeText(recipe(), '    ')},`;
   const playCall = (game) => `${game}Audio.play('${soundName()}');`;
 
-  // Reads pasted code: a bare recipe, a `name: recipe,` line, or `const x = recipe;`.
-  function parseText(text) {
+  // Reads pasted code: a bare object, a `name: {…},` line, or `const x = {…};`. Gives the object and its name.
+  function readObject(text, fallbackName) {
     const a = text.indexOf('{');
     const b = text.lastIndexOf('}');
-    if (a < 0 || b < a) throw new Error('No { … } recipe found.');
+    if (a < 0 || b < a) throw new Error('No { … } found.');
     const name = /^\s*(?:(?:const|let|var)\s+)?['"]?([\w-]+)['"]?\s*[:=]\s*$/.exec(text.slice(0, a));
     const json = text.slice(a, b + 1)
       .replace(/\/\*[\s\S]*?\*\//g, '')
@@ -224,15 +217,18 @@
       .replace(/'/g, '"')
       .replace(/([{,[]\s*)([A-Za-z_]\w*)\s*:/g, '$1"$2":')
       .replace(/,(\s*[}\]])/g, '$1');
-    let parsed;
     try {
-      parsed = JSON.parse(json);
+      return { name: name ? name[1] : fallbackName, value: JSON.parse(json) };
     } catch (e) {
-      if (/\}\s*,\s*['"]?[\w-]+['"]?\s*:\s*\{/.test(json)) throw new Error('That looks like several sounds: paste one at a time.');
+      if (/\}\s*,\s*['"]?[\w-]+['"]?\s*:\s*\{/.test(json)) throw new Error('That looks like several things: paste one at a time.');
       throw new Error(`Could not read it: ${e.message}`);
     }
-    if (!parsed || !Array.isArray(parsed.layers)) throw new Error('A recipe has a layers list: { layers: [ … ] }.');
-    return { name: name ? name[1] : state.name, recipe: parsed };
+  }
+
+  function parseText(text) {
+    const { name, value } = readObject(text, state.name);
+    if (!value || !Array.isArray(value.layers)) throw new Error('A recipe has a layers list: { layers: [ … ] }.');
+    return { name, recipe: value };
   }
 
   // ── Page ──
@@ -367,7 +363,7 @@
   // What decides which fields a layer shows. A change that leaves it the same needs no redraw,
   // which would throw away the control being used (and the keyboard focus on it).
   const shownFor = new WeakMap();
-  const shape = (l) => [l.notes.trim() ? 1 : 0, l.shape, l.sweepTo > 0 ? 1 : 0, l.tremDepth > 0 ? 1 : 0].join();
+  const shape = (l) => [isWave(l) ? 1 : 0, l.notes.trim() ? 1 : 0].join();
   const redrawIfNeeded = (layer) => {
     if (shownFor.get(layer) !== shape(layer)) renderLayers();
   };
@@ -384,7 +380,7 @@
     range.value = String(toPosition(f, layer[f.key]));
     const number = document.createElement('input');
     number.type = 'number';
-    number.step = 'any';
+    number.step = f.step || 'any';
     number.min = String(f.off ? 0 : f.min);
     const sync = () => {
       number.value = layer[f.key] ? show(layer[f.key]) : f.off ? 0 : show(layer[f.key]);
@@ -393,6 +389,7 @@
     sync();
     range.addEventListener('input', () => {
       layer[f.key] = fromPosition(f, +range.value);
+      if (f.step) layer[f.key] = Math.round(layer[f.key] / f.step) * f.step;
       sync();
       changed();
     });
@@ -411,6 +408,31 @@
     range.addEventListener('change', commit);
     number.addEventListener('change', commit);
     row.append(name, range, number);
+    return row;
+  }
+
+  // The sound menu: 8 waves, then noises and percussion.
+  function soundRow(layer) {
+    const row = document.createElement('label');
+    row.className = 'field wide';
+    const name = document.createElement('span');
+    name.textContent = 'Sound';
+    const select = document.createElement('select');
+    for (const group of ['Waves', 'Noise', 'Percussion']) {
+      const g = document.createElement('optgroup');
+      g.label = group;
+      for (const s of SOUND_LIST.filter((x) => x.group === group)) g.append(new Option(s.name, s.id, false, s.id === layer.sound));
+      select.append(g);
+    }
+    select.addEventListener('change', () => {
+      // A new sound keeps a length the player chose, but a stock length follows the sound.
+      if (layer.length === lengthOf(layer.sound)) layer.length = lengthOf(select.value);
+      layer.sound = select.value;
+      renderLayers();
+      changed();
+      if (autoplay.checked) play();
+    });
+    row.append(name, select);
     return row;
   }
 
@@ -490,7 +512,7 @@
       const head = document.createElement('div');
       head.className = 'layer-head';
       const title = document.createElement('strong');
-      title.textContent = `${index + 1}. ${layer.kind === 'tone' ? 'Tone' : 'Noise'}`;
+      title.textContent = `Layer ${index + 1}`;
       head.append(
         title,
         button('Play alone', () => {
@@ -510,22 +532,24 @@
         }),
       );
       card.append(head);
-      if (layer.kind === 'tone') {
-        card.append(selectRow(layer, 'wave', 'Wave', [['sine', 'Sine (smooth)'], ['triangle', 'Triangle (soft)'], ['square', 'Square (hollow, 8-bit)'], ['sawtooth', 'Sawtooth (buzzy)']]));
-        card.append(textRow(layer, 'notes', 'Notes (Hz)', 'blank for one pitch, or e.g. 523, 659, 784'));
-      } else {
-        card.append(selectRow(layer, 'filter', 'Filter', [['lowpass', 'Low-pass (rumble)'], ['bandpass', 'Band-pass (whoosh, click)'], ['highpass', 'High-pass (hiss)']]));
-      }
+      card.append(soundRow(layer));
+      if (isWave(layer)) card.append(textRow(layer, 'notes', 'Notes (Hz)', 'blank for one pitch, or e.g. 523, 659, 784'));
+      let effects = false;
       for (const f of FIELDS) {
-        if (f.kind && f.kind !== layer.kind) continue;
         if (f.when && !f.when(layer)) continue;
+        if (f.effect && !effects) {
+          effects = true;
+          const heading = document.createElement('strong');
+          heading.className = 'effects-title';
+          heading.textContent = 'Effects (slide left for off)';
+          card.append(heading);
+        }
         card.append(sliderRow(layer, f));
       }
-      card.append(selectRow(layer, 'shape', 'Shape', [['decay', 'Decays over its length'], ['hold', 'Holds level, then fades out']]));
       card.append(checkRow(layer, 'byStrength', 'Quieter when far'));
       layersBox.append(card);
     });
-    $('add-tone').disabled = $('add-noise').disabled = state.layers.length >= MAX_LAYERS;
+    $('add-layer').disabled = state.layers.length >= MAX_LAYERS;
   }
 
   // ── Wiring ──
@@ -605,16 +629,12 @@
     play();
   });
   $('clear').addEventListener('click', () => {
-    setRecipe('my-sound', { layers: [{ kind: 'tone', wave: 'square', freq: 440, length: 0.2, peak: 0.3 }] });
+    setRecipe('my-sound', { layers: [{ sound: 'square', pitch: 440, length: 0.2, volume: 0.3 }] });
     say('Started over.');
   });
-  $('add-tone').addEventListener('click', () => {
-    state.layers.push(newLayer('tone'));
-    renderLayers();
-    changed();
-  });
-  $('add-noise').addEventListener('click', () => {
-    state.layers.push(newLayer('noise'));
+  $('add-layer').addEventListener('click', () => {
+    if (state.layers.length >= MAX_LAYERS) return;
+    state.layers.push(newLayer());
     renderLayers();
     changed();
   });
@@ -642,6 +662,8 @@
   refresh();
   addEventListener('resize', changed);
 
-  // For the check script.
+  // For the Music view (music.js) and the check script.
+  window.labAudio = audio;
+  window.labRead = readObject;
   window.__lab = { state, recipe, recipeText, parseText, tableEntry, setRecipe, PRESETS, randomRecipe, mutate };
 })();

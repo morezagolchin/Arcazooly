@@ -64,18 +64,34 @@ const backroadAudio = (() => {
   // ── Effects ──
 
   const SOUNDS = {
-    beep: { layers: [{ kind: 'tone', wave: 'square', freq: 440, length: 0.12, peak: 0.25 }] },
-    go: { layers: [{ kind: 'tone', wave: 'square', freq: 880, length: 0.35, peak: 0.25 }] },
-    cp: { layers: [{ kind: 'tone', wave: 'triangle', notes: [880, 880], step: 0.13, length: 0.12, peak: 0.35 }] },
-    'cp-up': { layers: [{ kind: 'tone', wave: 'triangle', notes: [659, 880], step: 0.13, length: 0.12, peak: 0.35 }] },
-    finish: { layers: [{ kind: 'tone', wave: 'triangle', notes: [523, 659, 784], step: 0.1, length: 0.12, lastLength: 0.3, peak: 0.35 }] },
-    'finish-best': { layers: [{ kind: 'tone', wave: 'square', notes: [523, 659, 784, 1047, 1319], step: 0.1, length: 0.12, lastLength: 0.5, peak: 0.18 }] },
-    thud: { layers: [
-      { kind: 'tone', wave: 'sine', freq: 90, slideTo: 45, length: 0.18, peak: 0.5, byStrength: true },
-      { kind: 'noise', filter: 'lowpass', freq: 400, length: 0.14, peak: 0.5, byStrength: true },
+    beep: { layers: [
+      { sound: 'square', pitch: 440, length: 0.12, volume: 0.25 },
     ] },
-    rustle: { layers: [{ kind: 'noise', filter: 'highpass', freq: 2500, length: 0.2, peak: 0.12, attack: 0.02 }] },
-    whoosh: { layers: [{ kind: 'noise', filter: 'bandpass', freq: 300, sweepTo: 1500, sweepTime: 0.4, length: 0.45, peak: 1.4, attack: 0.15 }] },
+    go: { layers: [
+      { sound: 'square', pitch: 880, length: 0.35, volume: 0.25 },
+    ] },
+    cp: { layers: [
+      { sound: 'triangle', notes: [880, 880], step: 0.13, length: 0.12, volume: 0.35 },
+    ] },
+    'cp-up': { layers: [
+      { sound: 'triangle', notes: [659, 880], step: 0.13, length: 0.12, volume: 0.35 },
+    ] },
+    finish: { layers: [
+      { sound: 'triangle', notes: [523, 659], step: 0.1, length: 0.12, volume: 0.35 },
+      { sound: 'triangle', pitch: 784, at: 0.2, length: 0.3, volume: 0.35 }, // The last note rings on.
+    ] },
+    'finish-best': { layers: [
+      { sound: 'square', notes: [523, 659, 784, 1047], step: 0.1, length: 0.12, volume: 0.18 },
+      { sound: 'square', pitch: 1319, at: 0.4, length: 0.5, volume: 0.18 }, // The last note rings on.
+    ] },
+    thud: { layers: [
+      { sound: 'sine', pitch: 90, slide: 45, length: 0.18, volume: 0.5, byStrength: true },
+      { sound: 'white', length: 0.14, volume: 0.5, byStrength: true, lowpass: 400 },
+    ] },
+    rustle: { layers: [
+      { sound: 'white', length: 0.2, volume: 0.12, attack: 0.02, highpass: 2500 },
+    ] },
+    whoosh: { layers: [{ sound: 'wind', length: 0.45, volume: 1, attack: 0.15 }] },
   };
 
   // ── Music ──
