@@ -16,7 +16,7 @@
   window.cancelAnimationFrame = () => {};
   Element.prototype.setPointerCapture = () => {};
   Element.prototype.requestPointerLock = () => {};
-  let seed = 12345;
+  let seed = 2; // Not every seed lets a heavy's first swing land on a retreating player (12345 doesn't); the test is about the rule, so pick one that does.
   Math.random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   localStorage.clear();
 

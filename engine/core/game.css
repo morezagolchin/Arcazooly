@@ -191,6 +191,16 @@ canvas.view {
   fill: currentColor;
 }
 
+/* The speaker button, beside the menu button. */
+.sound-toggle .icon-muted,
+.sound-toggle[data-muted] .icon-sound {
+  display: none;
+}
+
+.sound-toggle[data-muted] .icon-muted {
+  display: block;
+}
+
 #pause .icon-close,
 #pause[aria-expanded='true'] .icon-menu {
   display: none;

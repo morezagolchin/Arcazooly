@@ -291,16 +291,6 @@
       display: none;
     }
 
-    /* The speaker button, beside the menu button. */
-    .sound-toggle .icon-muted,
-    .sound-toggle[data-muted] .icon-sound {
-      display: none;
-    }
-
-    .sound-toggle[data-muted] .icon-muted {
-      display: block;
-    }
-
     /* Touch buttons over the bottom of the view: steer on the left, brake and gas on the right. */
     .drive-pad {
       position: absolute;
@@ -459,10 +449,10 @@
   <script src="../engine/core/loop.js"></script>
   <script src="../engine/core/page.js"></script>
   <script src="../engine/core/input.js"></script>
+  <script src="../engine/core/sound.js"></script>
   <script src="../engine/3d/math.js"></script>
   <script src="../engine/3d/shapes.js"></script>
   <script src="../engine/3d/gl.js"></script>
-  <script src="../engine/audio/audio.js"></script>
   <script src="tracks/pine-hollow.js"></script>
   <script src="tracks/kestrel-pass.js"></script>
   <script src="tracks/quarry-run.js"></script>

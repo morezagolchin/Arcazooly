@@ -175,6 +175,10 @@
     </div>
 
     <div class="stage-buttons">
+      <button type="button" id="sound-toggle" class="stage-button sound-toggle" aria-label="Mute">
+        <svg class="icon-sound" viewBox="0 0 10 10" aria-hidden="true"><path d="M.5 3.5h2L5 1.3v7.4L2.5 6.5h-2z" /><path fill="none" stroke="currentColor" stroke-width=".9" stroke-linecap="round" d="M6.4 3.4a2.2 2.2 0 0 1 0 3.2M7.8 2a4.2 4.2 0 0 1 0 6" /></svg>
+        <svg class="icon-muted" viewBox="0 0 10 10" aria-hidden="true"><path d="M.5 3.5h2L5 1.3v7.4L2.5 6.5h-2z" /><path fill="none" stroke="currentColor" stroke-width="1" stroke-linecap="round" d="m6.4 3.6 2.8 2.8m0-2.8L6.4 6.4" /></svg>
+      </button>
       <button type="button" id="pause" class="stage-button" aria-label="Menu" aria-controls="menu" aria-expanded="false">
         <svg class="icon-menu" viewBox="0 0 10 10" aria-hidden="true"><path d="M1 1.8h8v1.4H1zm0 2.5h8v1.4H1zm0 2.5h8v1.4H1z" /></svg>
         <svg class="icon-close" viewBox="0 0 10 10" aria-hidden="true"><path d="m2.4 1.4 2.6 2.6 2.6-2.6 1 1L6 5l2.6 2.6-1 1L5 6 2.4 8.6l-1-1L4 5 1.4 2.4z" /></svg>
@@ -202,6 +206,7 @@
             <li>Steer <span><kbd>←</kbd><kbd>→</kbd> or <kbd>A</kbd><kbd>D</kbd></span></li>
             <li>Pause / resume <span><kbd>Space</kbd>, <kbd>P</kbd> or <kbd>Esc</kbd></span></li>
             <li>Start / play again <span><kbd>Enter</kbd></span></li>
+            <li>Sound on/off <span><kbd>M</kbd></span></li>
           </ul>
 
           <p class="hint touch-only">Hold the left or right side of the view, or the buttons, to steer.</p>
@@ -216,9 +221,11 @@
   <script src="../engine/core/loop.js"></script>
   <script src="../engine/core/page.js"></script>
   <script src="../engine/core/input.js"></script>
+  <script src="../engine/core/sound.js"></script>
   <script src="../engine/3d/math.js"></script>
   <script src="../engine/3d/shapes.js"></script>
   <script src="../engine/3d/gl.js"></script>
+  <script src="audio.js"></script>
 
   <script>
     // ── arcazooly shared script ───────────────────────────────────────────
@@ -590,6 +597,7 @@
         if (!g.takenAt && Math.hypot(g.x - player.x, g.z - player.z) < GEM_REACH) {
           g.takenAt = clock;
           gems++;
+          gliderAudio.play('gem');
         }
       }
 
@@ -613,6 +621,7 @@
     function crash() {
       endedAt = performance.now();
       shake = 0.5;
+      gliderAudio.play('crash');
       // The glider breaks into shards that tumble on along its path.
       for (let i = 0; i < 14; i++) {
         debris.push({
@@ -674,6 +683,7 @@
     function run() {
       if (!gl || state === 'running' || state === 'over') return;
       setState('running');
+      if (distance === 0) gliderAudio.play('start');
       loop.start();
     }
 
@@ -701,6 +711,7 @@
     function setState(next) {
       state = next;
       showState(next);
+      gliderAudio.setGameState(next);
       if (!gl) {
         showMessage('No 3D here', "This browser can't draw 3D graphics (WebGL is off or missing), so Glider can't run.", 'Start');
         overlayButton.disabled = true;
@@ -817,8 +828,11 @@
     // Pause when the player looks away, and forget keys that were held then.
     watchAway(() => {
       clearHeld(held);
+      gliderAudio.setAway(true);
       pause();
-    });
+    }, () => gliderAudio.setAway(false));
+
+    bindSound(gliderAudio, { storageKey: 'arcazooly:glider:audio', button: document.getElementById('sound-toggle') });
 
     darkScheme.addEventListener('change', () => {
       readSky();

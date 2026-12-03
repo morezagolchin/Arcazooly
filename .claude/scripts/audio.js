@@ -4,7 +4,7 @@
 // Exits 1 on a mismatch. Change EXPECTED only when a change is meant to alter the sound.
 // It checks what is asked of Web Audio, not how it sounds.
 (() => {
-  const EXPECTED = '2371 ops, hash 9d59841';
+  const EXPECTED = '2371 ops, hash 17fb5658';
   const ops = [];
   const num = (x) => (typeof x === 'number' ? +x.toFixed(5) : x);
   const op = (...parts) => ops.push(parts.map(num).join(' '));

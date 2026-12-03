@@ -32,6 +32,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -44,7 +45,15 @@ HEAD_HARNESS = """<script>
 </script>"""
 
 TAIL_HARNESS = """<script>
-  (() => {
+  (async () => {
+    // A test that needs time (offline audio rendering) sets window.__wait to a promise.
+    if (window.__wait) {
+      try {
+        await window.__wait;
+      } catch (e) {
+        window.__errors.push(`__wait rejected: ${e}`);
+      }
+    }
     const out = (line) => dump(`[shot] ${line}\\n`);
     for (const canvas of document.querySelectorAll('canvas')) {
       try {
@@ -99,8 +108,24 @@ def main():
         html = html[::-1].replace("</body>"[::-1], tail[::-1], 1)[::-1]
         page.write_text(html)
 
-        handler = lambda *a, **k: http.server.SimpleHTTPRequestHandler(*a, directory=str(site), **k)
-        http.server.SimpleHTTPRequestHandler.log_message = lambda *a: None
+        class Handler(http.server.SimpleHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):
+                # /__hold?ms=800 answers an empty script after that long, so a test can keep the page
+                # from finishing loading (the screenshot waits for it): document.write('<script src="/__hold?ms=800"></script>').
+                if self.path.startswith("/__hold"):
+                    ms = int(self.path.partition("ms=")[2] or 0)
+                    time.sleep(min(ms, 5000) / 1000)
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/javascript")
+                    self.send_header("Content-Length", "0")
+                    self.end_headers()
+                    return
+                super().do_GET()
+
+        handler = lambda *a, **k: Handler(*a, directory=str(site), **k)
         with socketserver.TCPServer(("127.0.0.1", 0), handler) as server:
             threading.Thread(target=server.serve_forever, daemon=True).start()
             url = f"http://127.0.0.1:{server.server_address[1]}/{args.page}"

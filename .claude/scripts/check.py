@@ -35,6 +35,8 @@ def block(pattern, text):
 
 
 pages = [ROOT / "index.html"] + sorted(p for p in ROOT.glob("*/index.html") if not p.parent.name.startswith("."))
+# Pages that are tools, not games: they share the style and script blocks but have no best score or home card.
+TOOLS = {"sound-lab"}
 games = [p.parent.name for p in pages if p.parent != ROOT]
 reference = REFERENCE.read_text()
 ref_style, ref_script = block(STYLE_BLOCK, reference), block(SCRIPT_BLOCK, reference)
@@ -66,7 +68,7 @@ for page in pages:
         if not src.startswith(("/", "http")) and not (page.parent / src.split("?")[0]).is_file():
             problems.append(f"{rel}: script {src} not found")
 
-    if page.parent != ROOT:
+    if page.parent != ROOT and page.parent.name not in TOOLS:
         game = page.parent.name
         if f"const GAME = '{game}'" not in text:
             problems.append(f"{rel}: missing const GAME = '{game}'")

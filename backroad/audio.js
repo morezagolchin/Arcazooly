@@ -1,5 +1,6 @@
-// Backroad sound: its effects, engine, tyres and tune, on the shared engine/audio (which handles
-// unlocking, the mixer, muting and pausing). It only listens to the game and never changes it.
+// Backroad sound: its effects, engine, tyres and tune, on the shared engine/core/sound.js (which handles
+// unlocking, the mixer, muting and pausing). One-shot effects are recipes from sound-lab/index.html.
+// It only listens to the game and never changes it.
 
 const backroadAudio = (() => {
   const GEARS = [0, 30, 55, 85, 115, 175]; // km/h where each of the five fake gears starts.
@@ -63,22 +64,18 @@ const backroadAudio = (() => {
   // ── Effects ──
 
   const SOUNDS = {
-    beep: ({ tone }, t) => tone('square', 440, t, 0.12, 0.25),
-    go: ({ tone }, t) => tone('square', 880, t, 0.35, 0.25),
-    cp: ({ tone }, t) => [880, 880].forEach((f, n) => tone('triangle', f, t + n * 0.13, 0.12, 0.35)),
-    'cp-up': ({ tone }, t) => [659, 880].forEach((f, n) => tone('triangle', f, t + n * 0.13, 0.12, 0.35)),
-    finish: ({ tone }, t) => [523, 659, 784].forEach((f, n) => tone('triangle', f, t + n * 0.1, n === 2 ? 0.3 : 0.12, 0.35)),
-    'finish-best': ({ tone }, t) => [523, 659, 784, 1047, 1319].forEach((f, n) => tone('square', f, t + n * 0.1, n === 4 ? 0.5 : 0.12, 0.18)),
-    thud: ({ tone, hiss }, t, strength) => {
-      tone('sine', 90, t, 0.18, 0.5 * strength, { slideTo: 45 });
-      hiss('lowpass', 400, t, 0.14, 0.5 * strength);
-    },
-    rustle: ({ hiss }, t) => hiss('highpass', 2500, t, 0.2, 0.12, { attack: 0.02 }),
-    whoosh: ({ hiss }, t) => {
-      const filter = hiss('bandpass', 300, t, 0.45, 1.4, { attack: 0.15 });
-      filter.frequency.setValueAtTime(300, t);
-      filter.frequency.exponentialRampToValueAtTime(1500, t + 0.4);
-    },
+    beep: { layers: [{ kind: 'tone', wave: 'square', freq: 440, length: 0.12, peak: 0.25 }] },
+    go: { layers: [{ kind: 'tone', wave: 'square', freq: 880, length: 0.35, peak: 0.25 }] },
+    cp: { layers: [{ kind: 'tone', wave: 'triangle', notes: [880, 880], step: 0.13, length: 0.12, peak: 0.35 }] },
+    'cp-up': { layers: [{ kind: 'tone', wave: 'triangle', notes: [659, 880], step: 0.13, length: 0.12, peak: 0.35 }] },
+    finish: { layers: [{ kind: 'tone', wave: 'triangle', notes: [523, 659, 784], step: 0.1, length: 0.12, lastLength: 0.3, peak: 0.35 }] },
+    'finish-best': { layers: [{ kind: 'tone', wave: 'square', notes: [523, 659, 784, 1047, 1319], step: 0.1, length: 0.12, lastLength: 0.5, peak: 0.18 }] },
+    thud: { layers: [
+      { kind: 'tone', wave: 'sine', freq: 90, slideTo: 45, length: 0.18, peak: 0.5, byStrength: true },
+      { kind: 'noise', filter: 'lowpass', freq: 400, length: 0.14, peak: 0.5, byStrength: true },
+    ] },
+    rustle: { layers: [{ kind: 'noise', filter: 'highpass', freq: 2500, length: 0.2, peak: 0.12, attack: 0.02 }] },
+    whoosh: { layers: [{ kind: 'noise', filter: 'bandpass', freq: 300, sweepTo: 1500, sweepTime: 0.4, length: 0.45, peak: 1.4, attack: 0.15 }] },
   };
 
   // ── Music ──

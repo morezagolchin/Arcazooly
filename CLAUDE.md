@@ -7,10 +7,11 @@ sibling checkout `../morezagolchin.github.io`.
 
 ```
 index.html              home page: one card per game
-engine/                 shared mini engine: core/ (all games), audio/, 2d/, 3d/ (see README.md)
+engine/                 shared mini engine: core/ (all games, including sound.js), 2d/, 3d/ (see README.md)
 snake/index.html        Snake (Canvas 2D), the reference page skeleton
 glider/index.html       Glider (low-poly 3D in plain WebGL)
 holdout/                Holdout (first person shooter)
+sound-lab/              Sound Lab: a tool for designing sound effects as recipes (not a game: no home card or best score)
 .claude/agents/         the subagents below
 .claude/scripts/        static checks, screenshots and regression runs (see Checks)
 .claude/plans/          plan files for features (not committed)
@@ -29,6 +30,9 @@ holdout/                Holdout (first person shooter)
   classic `<script src>` files over ES modules or `fetch()`.
 - Code that games share, or general 2D and 3D drawing helpers, goes in `engine/`; a game's rules,
   physics, levels, cameras and models stay in its folder. Use the engine's loop, page and input helpers instead of writing them again.
+- **All sound goes through `engine/core/sound.js`.** Every game has a `<game>/audio.js` on `createAudio`, with
+  one-shot effects as recipes (designed in `sound-lab/`) and a mute button (Snake and Glider use `bindSound`; Backroad and Holdout wire theirs by hand, with the same `M` key and `loadSoundSettings`/`saveSoundSettings`). No game builds its own
+  `AudioContext`, and sound code never calls `Math.random` (use the module's own).
 - Every game has `const GAME = '<game>'`, saves its best score only through
   `bestScore.get/set`, and has a home-page card with `data-best="<game>"`.
 - Every game works with keyboard and mouse and on touch phones, in light and dark mode, and
@@ -53,13 +57,14 @@ holdout/                Holdout (first person shooter)
 .claude/scripts/holdout-maps.js                            # Holdout map layouts and robot routes (about 30 s)
 .claude/scripts/shot.py snake/index.html /tmp/c.png --eval .claude/scripts/controls.js  # controls and loop
 .claude/scripts/shot.py backroad/index.html /tmp/a.png --eval .claude/scripts/audio.js   # Backroad sound requests
+.claude/scripts/shot.py snake/index.html /tmp/s.png --eval .claude/scripts/sound.js    # sound module: recipes, mute, M key (every game page and sound-lab)
 .claude/scripts/refs.py save                               # reference screenshots, before a refactor
 .claude/scripts/refs.py compare                            # after it: fails on any changed pixel
 ```
 
 Run `laps.js` after any change under `backroad/`, and `walls.js` after a change to its
 `track.js`, `car.js` or a track file. Run `flight.js` after any change to Glider, `holdout.js` after any change to Holdout (and `holdout-maps.js` after one to `world.js`), and `controls.js`
-on Snake, Glider or Backroad after changing its input or loop, and `audio.js` after changing sound. After a change under `engine/`, run all of these on
+on Snake, Glider or Backroad after changing its input or loop, and `audio.js` after changing sound. Run `sound.js` on every game page and on `sound-lab/index.html` after any change to `engine/core/sound.js`, a game's `audio.js` or the Lab. Backroad's `audio.js` records what is asked of Web Audio, so a recipe that sounds the same must leave its hash unchanged. After a change under `engine/`, run all of these on
 every game. For a change that should not alter how anything looks, run `refs.py save` before it and
 `refs.py compare` after. When a test script will be useful again, save it in `.claude/scripts/`
 instead of leaving it in a temporary folder.

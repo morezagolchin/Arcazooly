@@ -7,19 +7,22 @@ The look follows chessooly: same palette, boxes and patterned background, in lig
 index.html          home page: the list of games
 engine/             the mini engine the games share (see below)
 snake/index.html    Snake
+  audio.js          its sound effects, on engine/core/sound.js
 glider/index.html   Glider: a low-poly 3D flier, drawn with plain WebGL
+  audio.js          its sound effects, on engine/core/sound.js
+sound-lab/          Sound Lab: a tool, not a game. Design a sound effect, hear it, copy it into a game's audio.js
 backroad/           Backroad: a low-poly 3D time trial, split into several scripts
   index.html        the page, its rules and controls
   track.js          builds the road, scenery and ground from a track file
   car.js            the cars, their physics and collisions
   render.js         the WebGL drawing
   effects.js        skid marks, dust and tyre smoke
-  audio.js          its sound effects, engine note and music, on engine/audio (no files)
+  audio.js          its sound effects, engine note and music, on engine/core/sound.js (no files)
   tracks/           one data file per track (pine-hollow.js, kestrel-pass.js)
 holdout/            Holdout: a first person shooter: two maps, cash, a gun shop on the wall, upgrades, grenades, a knife
   index.html        the page, its rules, controls and drawing
   world.js          the maps (Yard, Depot) and their openings, collisions, floors and ceilings, ray hits and the robots' way round blocks
-  audio.js          its sound effects, on engine/audio (no files)
+  audio.js          its sound effects, on engine/core/sound.js (no files)
   guns.js           the guns' numbers and models
 ```
 
@@ -34,15 +37,14 @@ cameras and models stay in the game's own folder.
 | `engine/core/loop.js` | every game | `createLoop(tick, maxDt)`, `fixedSteps` |
 | `engine/core/page.js` | every game | the page's common elements, `showState`, `showMenu`, `showMessage`, `showScore` |
 | `engine/core/input.js` | every game | `bindKeys`, `bindButtons`, `bindPad`, `createHeld`, `watchAway` |
+| `engine/core/sound.js` | every game | `createAudio` (unlock, mixer, effects, looping music, mute, pause), recipes (`playRecipe`, `cleanRecipe`, `recipeSeconds`), `makeKit`, `bindSound`, `noteHz`, `loadSoundSettings`, `saveSoundSettings` |
 | `engine/core/game.css` | every game | the full-screen frame, messages, score chips, corner buttons and pause menu |
-| `engine/audio/audio.js` | games with sound | `createAudio` (unlock, mixer, effects, looping music, mute, pause), `noteHz`, `loadSoundSettings`, `saveSoundSettings` |
 | `engine/2d/canvas.js` | 2D games | `themeColors`, `fitGridCanvas`, `circle`, `roundRect` |
 | `engine/3d/math.js` | 3D games | vectors, matrices, `viewFov`, `tallness`, `place`, `hash` |
 | `engine/3d/shapes.js` | 3D games | `hex`, triangles, quads, boxes, cones, pines, rocks |
 | `engine/3d/gl.js` | 3D games | `initGL`, `upload`, `createStream`, `writeStream`, `drawMesh`, `drawSeeThrough`, `beginFrame`, `fitCanvas` |
 
-Load them with `<script src="../engine/…">` before the game's scripts: `core` first, then `2d` or `3d` in the order above. A game with sound also loads
-`audio`, which depends on neither. Don't reuse an engine function's name in a game: scripts share one global scope. A change to the engine
+Load them with `<script src="../engine/…">` before the game's scripts: `core` first (with `sound.js` after `input.js`), then `2d` or `3d` in the order above. Don't reuse an engine function's name in a game: scripts share one global scope. A change to the engine
 can affect every game, so run all the checks after one.
 
 Open `index.html` in a browser, or serve the folder with any static server (for example `python3 -m http.server`).
@@ -69,12 +71,27 @@ Open `index.html` in a browser, or serve the folder with any static server (for 
 5. A bigger game may split into several classic `<script src>` files inside its folder (scripts, level or track data).
    No ES modules and no `fetch`, so the page still opens straight from disk. The inline script with the shared block also keeps `const GAME`.
 6. Add a card for it to the list in `index.html`, with `data-best="<game>"` so its best score shows there.
+7. Give it sound with the shared module (see below): `<game>/audio.js`, the `sound-toggle` button and `bindSound`.
 
 Useful pieces already there: `.ui-box` (a bordered panel), `.ui-label` (small uppercase heading),
 `.hint` (muted text), `.ui-button` / `.ui-button.primary`, `kbd`, and `.touch-only` / `.key-only` to show things only on touch screens
 or only with a mouse and keyboard.
 
 A card whose best score is a time in milliseconds (lower is better) also gets `data-best-format="time"`, so the home page shows it as `1:42.37`.
+
+## Sound
+
+Every game plays sound through `engine/core/sound.js`; nothing is recorded, it is all Web Audio synthesis, and it stays silent until
+the player's first key press or tap. A game has a `<game>/audio.js` that calls `createAudio({ sounds })` and names it `<game>Audio`
+(`snakeAudio`, `holdoutAudio`, …). The page calls `<game>Audio.play('name')`, `setGameState(state)` from its `setState`, `setAway(true/false)`
+from `watchAway`, and `bindSound(<game>Audio, { storageKey: 'arcazooly:<game>:audio', button })` once (Backroad and Holdout have their own Music/Sounds menu switches and do this by hand), which wires the mute button
+(`#sound-toggle`, a `.stage-button.sound-toggle` next to the menu button), the `M` key and the remembered choice.
+
+Effects are **recipes**: plain data, a list of layers (tones and noise) with pitch, length, loudness and so on, held in the `sounds` table.
+Design one in **Sound Lab** (`sound-lab/index.html`, linked from the home page): build it from layers, play it, then press *Copy table entry*
+and paste it into the game's `sounds` table. A sound that needs code (an engine note that follows the car, a tune) stays a function
+`(kit, t, strength) => …` in the same table, or a `build` / `music` option; the kit has `tone`, `hiss`, `glide`, `recipe` and the raw Web Audio nodes.
+The module never calls `Math.random`, so a game's seeded random numbers are not changed by playing a sound.
 
 ## Adding a Backroad track
 

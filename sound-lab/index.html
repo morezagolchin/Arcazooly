@@ -1,0 +1,469 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="color-scheme" content="light dark" />
+  <meta name="theme-color" content="#E7E6E7" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#333138" media="(prefers-color-scheme: dark)" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23333138'/%3E%3Crect x='4' y='4' width='24' height='24' rx='3' fill='%23F7F7F7'/%3E%3Cpath fill='%2366646A' d='M8 13h4l5-4v14l-5-4H8z'/%3E%3Cpath fill='%23F9D939' d='M20 12h3v8h-3z'/%3E%3C/svg%3E" />
+  <title>Sound Lab · arcazooly</title>
+  <link rel="stylesheet" href="/theme.css" />
+  <script src="/site-footer.js" defer></script>
+  <style>
+    /* ── arcazooly shared style ─────────────────────────────────────────────
+       Colours, fonts, spacing and the ui-* boxes, tabs, buttons and labels come
+       from morezagolchin.github.io's /theme.css (linked above); anything here
+       overrides it. This block is what every arcazooly page adds on top: keep it
+       the same in every page; page styles go after it. */
+
+    :root {
+      --shell: 960px;
+    }
+
+    /* Background of arcade shapes (a .ui-pattern-bg), filled by the shared script. */
+    .pattern-bg {
+      font: 1.125rem/1.6 'Segoe UI Symbol', 'Apple Symbols', 'Noto Sans Symbols 2', 'DejaVu Sans', sans-serif;
+      letter-spacing: 0.45em;
+      /* Rows break between any two shapes (break-all alone doesn't, for these symbols). */
+      line-break: anywhere;
+    }
+
+    /* Wider than the window, so every row runs past the right edge and is cut off there. */
+    .pattern-bg > div {
+      width: calc(100% + 3em);
+    }
+
+    .topbar,
+    .shell {
+      position: relative;
+      z-index: 1;
+      width: min(var(--shell), 100% - 2 * var(--gap));
+      margin: 0 auto;
+    }
+
+    /* A tab track with the page name as the selected tab (and on game pages,
+       a "back" tab before it), then a line about the page. */
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.25rem 0.3rem;
+      margin-top: var(--gap);
+      margin-bottom: calc(var(--gap) / 2);
+      padding: var(--inset);
+    }
+
+    .topbar h1 {
+      font-size: 1.05rem;
+      font-weight: 700;
+      cursor: default;
+    }
+
+    /* Padded rather than spaced, so it keeps off the edge when it wraps below. */
+    .topbar .meta {
+      padding: 0 0.6rem;
+      color: var(--muted);
+      font-size: 0.95rem;
+      font-weight: 600;
+    }
+
+    .shell {
+      margin-bottom: var(--gap);
+    }
+
+    /* The footer (from the theme) sits half a --gap below the boxes. */
+    site-footer {
+      margin-top: calc(var(--gap) / -2);
+    }
+
+    .panel {
+      padding: var(--pad);
+    }
+
+    .hint {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    kbd {
+      display: inline-block;
+      min-width: 1.7em;
+      padding: 0 0.35rem;
+      background: var(--control);
+      border: 1px solid var(--border);
+      border-bottom-width: 2px;
+      border-radius: 4px;
+      font: inherit;
+      font-size: 0.8rem;
+      font-weight: 600;
+      text-align: center;
+    }
+
+    /* Only with a touch screen / only with a mouse and keyboard. */
+    @media not all and (pointer: coarse) {
+      .touch-only {
+        display: none !important;
+      }
+    }
+
+    @media (pointer: coarse) {
+      .key-only {
+        display: none !important;
+      }
+    }
+
+    @media (prefers-reduced-motion: no-preference) {
+      a,
+      button {
+        transition: background-color 0.15s ease, color 0.15s ease;
+      }
+    }
+
+    /* ── Sound Lab ──────────────────────────────────────────────────────── */
+
+    .lab {
+      display: flex;
+      flex-direction: column;
+      gap: var(--gap);
+    }
+
+    .lab h2.ui-label {
+      margin: 0 0 0.6rem;
+    }
+
+    .lab .hint + .hint {
+      margin-top: 0.4rem;
+    }
+
+    .bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.5rem 0.6rem;
+      margin-top: 0.8rem;
+    }
+
+    .bar > .grow {
+      flex: 1 1 10rem;
+    }
+
+    .lab .ui-button {
+      font: inherit;
+      font-size: 0.9rem;
+    }
+
+    .lab input[type='text'],
+    .lab input[type='number'],
+    .lab select,
+    .lab textarea {
+      box-sizing: border-box;
+      min-width: 0;
+      padding: 0.35rem 0.55rem;
+      background: var(--well);
+      box-shadow: var(--well-shadow);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font: inherit;
+      font-size: 0.9rem;
+    }
+
+    .lab textarea {
+      width: 100%;
+      min-height: 9rem;
+      margin-top: 0.8rem;
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      line-height: 1.5;
+      white-space: pre;
+      overflow: auto;
+      resize: vertical;
+    }
+
+    .lab input[type='range'] {
+      width: 100%;
+      min-width: 0;
+      margin: 0;
+      accent-color: var(--steel, #6499b9);
+    }
+
+    .lab label.inline {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      color: var(--muted);
+      font-size: 0.9rem;
+      font-weight: 600;
+    }
+
+    .lab label.inline input[type='range'] {
+      width: 7rem;
+    }
+
+    .lab output {
+      min-width: 2.5rem;
+      color: var(--text);
+      font-variant-numeric: tabular-nums;
+    }
+
+    #wave {
+      display: block;
+      width: 100%;
+      height: 7.5rem;
+      margin-top: 0.8rem;
+      background: var(--well);
+      box-shadow: var(--well-shadow);
+      border-radius: 6px;
+    }
+
+    .wave-axis {
+      display: flex;
+      justify-content: space-between;
+      margin-top: 0.25rem;
+      color: var(--muted);
+      font-size: 0.78rem;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .layer {
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+      margin-top: 0.8rem;
+      padding: 0.7rem 0.8rem;
+      background: var(--control);
+      border: 1px solid var(--border);
+      border-radius: var(--inner-radius);
+    }
+
+    .layer-head {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.4rem 0.6rem;
+      margin-bottom: 0.2rem;
+    }
+
+    .layer-head strong {
+      flex: 1 1 6rem;
+      font-size: 0.95rem;
+    }
+
+    .layer-head .ui-button {
+      padding: 0.2rem 0.6rem;
+      font-size: 0.82rem;
+    }
+
+    .field {
+      display: grid;
+      grid-template-columns: 7.5rem minmax(0, 1fr) 6rem;
+      align-items: center;
+      gap: 0.6rem;
+    }
+
+    .field > span {
+      color: var(--muted);
+      font-size: 0.88rem;
+      font-weight: 600;
+    }
+
+    .field input[type='number'] {
+      width: 100%;
+    }
+
+    .field.wide {
+      grid-template-columns: 7.5rem minmax(0, 1fr);
+    }
+
+    .field.wide input[type='text'],
+    .field.wide select {
+      width: 100%;
+    }
+
+    .field.off input[type='number'] {
+      color: var(--muted);
+    }
+
+    .steps {
+      margin: 0.4rem 0 0;
+      padding-left: 1.2rem;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    .status {
+      min-height: 1.4em;
+      margin: 0.5rem 0 0;
+      font-size: 0.88rem;
+      font-weight: 600;
+    }
+
+    .status[data-bad] {
+      color: var(--link);
+    }
+
+    @media (max-width: 560px) {
+      .field {
+        grid-template-columns: minmax(0, 1fr) 5.5rem;
+      }
+
+      .field > span {
+        grid-column: 1 / -1;
+        margin-bottom: -0.35rem;
+      }
+
+      .field > input[type='range'] {
+        grid-column: 1;
+      }
+
+      .field.wide {
+        grid-template-columns: minmax(0, 1fr);
+      }
+
+      .field.wide > span {
+        margin-bottom: 0;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="ui-pattern-bg pattern-bg" aria-hidden="true"></div>
+
+  <header class="topbar ui-box">
+    <nav class="ui-tabs" aria-label="arcazooly">
+      <a class="ui-tab" href="../index.html">← All games</a>
+      <h1 class="ui-tab" aria-current="page">Sound Lab</h1>
+    </nav>
+    <span class="meta">Design a sound, then copy it into a game</span>
+  </header>
+
+  <main class="shell lab">
+    <section class="panel ui-box" aria-labelledby="sound-title">
+      <h2 id="sound-title" class="ui-label">Sound</h2>
+      <p class="hint">A sound is a stack of layers (tones and noise) played together. Press Play, change things, and listen. Sliders play the sound when you let go.</p>
+
+      <div class="bar">
+        <input id="name" class="grow" type="text" maxlength="40" aria-label="Sound name" placeholder="name, e.g. coin" spellcheck="false" autocomplete="off" />
+        <select id="presets" aria-label="Start from a preset"><option value="">Presets…</option></select>
+        <button type="button" id="random" class="ui-button">Random</button>
+        <button type="button" id="mutate" class="ui-button">Nudge</button>
+        <button type="button" id="clear" class="ui-button">Start over</button>
+      </div>
+
+      <div class="bar">
+        <button type="button" id="play" class="ui-button primary">▶ Play</button>
+        <label class="inline">Volume <input id="volume" type="range" min="0" max="3" step="0.01" value="1" /><output id="volume-out" for="volume">1.00</output></label>
+        <label class="inline" title="Only matters for layers marked 'Quieter when far': a footstep far away plays at a low strength.">Strength <input id="strength" type="range" min="0" max="1" step="0.01" value="1" /><output id="strength-out" for="strength">1.00</output></label>
+        <label class="inline"><input id="autoplay" type="checkbox" checked /> Play after each change</label>
+      </div>
+
+      <canvas id="wave" role="img" aria-label="The sound's waveform"></canvas>
+      <div class="wave-axis"><span>0 s</span><span id="wave-peak"></span><span id="wave-end"></span></div>
+    </section>
+
+    <section class="panel ui-box" aria-labelledby="layers-title">
+      <h2 id="layers-title" class="ui-label">Layers</h2>
+      <p class="hint">A tone is a pitch (or a run of notes); noise is a rush of air, shaped by a filter. Use "Play alone" to hear what one layer does.</p>
+      <div id="layers"></div>
+      <div class="bar">
+        <button type="button" id="add-tone" class="ui-button">+ Tone</button>
+        <button type="button" id="add-noise" class="ui-button">+ Noise</button>
+      </div>
+    </section>
+
+    <section class="panel ui-box" aria-labelledby="use-title">
+      <h2 id="use-title" class="ui-label">Use it in a game</h2>
+      <ol class="steps">
+        <li>Copy the table entry and paste it into the <code>sounds</code> table in the game's <code>audio.js</code> (<code>snake/</code>, <code>glider/</code>, <code>backroad/</code> or <code>holdout/</code>).</li>
+        <li>Play it from the game with the play call: <code>gameAudio.play('name')</code>. A second number from 0 to 1 is the strength.</li>
+        <li>Paste any recipe back here to change it: it is read as text.</li>
+      </ol>
+      <div class="bar">
+        <button type="button" id="copy-entry" class="ui-button primary">Copy table entry</button>
+        <button type="button" id="copy-recipe" class="ui-button">Copy recipe only</button>
+        <button type="button" id="copy-call" class="ui-button">Copy play call for</button>
+        <select id="game" aria-label="Game for the play call"></select>
+      </div>
+      <textarea id="code" spellcheck="false" aria-label="The sound as code. Edit or paste a recipe here, then press Load from text."></textarea>
+      <div class="bar">
+        <button type="button" id="load-text" class="ui-button">Load from text</button>
+      </div>
+      <p id="status" class="status" role="status" aria-live="polite"></p>
+    </section>
+  </main>
+
+  <script src="../engine/core/sound.js"></script>
+
+  <script>
+    // ── arcazooly shared script ───────────────────────────────────────────
+    // Keep this block the same in every page; page scripts go after it.
+
+    // Best scores, saved in localStorage as "arcazooly:<game>:best".
+    // localStorage can be missing or blocked (private windows, strict settings): then scores just aren't kept.
+    const bestScore = {
+      get(game) {
+        try {
+          return Number(localStorage.getItem(`arcazooly:${game}:best`)) || 0;
+        } catch {
+          return 0;
+        }
+      },
+      set(game, score) {
+        try {
+          localStorage.setItem(`arcazooly:${game}:best`, String(score));
+        } catch {}
+      },
+    };
+
+    // Fills the fixed background with random arcade shapes, like the chess pieces on chessooly.
+    // U+FE0E keeps the heart a plain glyph: some systems draw ♥ alone as an emoji.
+    (() => {
+      const GLYPHS = ['▲', '●', '■', '◆', '★', '♥︎'];
+      const bg = document.querySelector('.pattern-bg');
+      if (!bg) return;
+      // The shapes go in an inner box wider than the window, so each row runs past
+      // the right edge instead of stopping at the last whole shape that fits.
+      const el = bg.appendChild(document.createElement('div'));
+      let text = '';
+      let count = 0;
+
+      // Measure the narrowest shape in the background's font to work out how many fit.
+      function cellSize() {
+        const probe = document.createElement('span');
+        probe.style.cssText = 'position:absolute;visibility:hidden;white-space:nowrap';
+        el.append(probe);
+        let width = Infinity;
+        for (const glyph of GLYPHS) {
+          probe.textContent = glyph.repeat(20);
+          width = Math.min(width, probe.getBoundingClientRect().width / 20);
+        }
+        probe.remove();
+        const height = parseFloat(getComputedStyle(el).lineHeight) || 28;
+        return { width: width || 16, height };
+      }
+
+      // Only ever extend the text, so the pattern doesn't reshuffle on resize.
+      function fill() {
+        const { width, height } = cellSize();
+        const overhang = el.offsetWidth - bg.clientWidth;
+        const w = Math.max(innerWidth, screen.width) + overhang;
+        const h = Math.max(innerHeight, screen.height);
+        const needed = Math.ceil(w / width + 2) * Math.ceil(h / height + 2);
+        if (needed <= count) return;
+        let more = '';
+        for (; count < needed; count++) more += GLYPHS[Math.floor(Math.random() * GLYPHS.length)];
+        text += more;
+        el.textContent = text;
+      }
+
+      fill();
+      addEventListener('resize', fill);
+    })();
+    // ── Sound Lab ─────────────────────────────────────────────────────────
+    // Its script is lab.js.
+  </script>
+  <script src="lab.js"></script>
+</body>
+</html>
